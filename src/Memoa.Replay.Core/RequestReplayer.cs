@@ -1,4 +1,5 @@
 using System.Net.Http.Headers;
+using System.Runtime.CompilerServices;
 using System.Text;
 using Memoa.Replay.Authentication;
 using Microsoft.Extensions.Logging;
@@ -20,6 +21,7 @@ public sealed class RequestReplayer : IDisposable
     private readonly ReplayOptions _options;
     private readonly ILogger<RequestReplayer> _logger;
     private OAuthClientCredentialsProvider? _oauthProvider;
+    private object? _oauthLock;
 
     public RequestReplayer(HttpClient httpClient, ReplayOptions options, ILogger<RequestReplayer> logger)
     {
@@ -102,45 +104,46 @@ public sealed class RequestReplayer : IDisposable
         var succeeded = 0;
         var failed = 0;
 
-        var semaphore = new SemaphoreSlim(Math.Max(1, _options.Parallelism));
-        var tasks = new List<Task>();
-
-        foreach (var request in sorted)
+        var parallelOptions = new ParallelOptions
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            await semaphore.WaitAsync(cancellationToken).ConfigureAwait(false);
+            MaxDegreeOfParallelism = Math.Max(1, _options.Parallelism),
+            CancellationToken = cancellationToken
+        };
 
-            tasks.Add(Task.Run(async () =>
+        // Parallel.ForEachAsync serializes MoveNextAsync across its bounded workers.
+        // Pacing the source spaces dispatches without a trailing delay or a task per record.
+        await Parallel.ForEachAsync(PaceAsync(sorted, _options.DelayMs, cancellationToken), parallelOptions, async (request, token) =>
+        {
+            var outcome = await ReplaySingleAsync(request, token).ConfigureAwait(false);
+            if (outcome.Success)
             {
-                try
-                {
-                    var outcome = await ReplaySingleAsync(request, cancellationToken).ConfigureAwait(false);
-                    if (outcome.Success)
-                    {
-                        Interlocked.Increment(ref succeeded);
-                    }
-                    else
-                    {
-                        Interlocked.Increment(ref failed);
-                    }
+                Interlocked.Increment(ref succeeded);
+            }
+            else
+            {
+                Interlocked.Increment(ref failed);
+            }
 
-                    onOutcome?.Invoke(outcome);
-                }
-                finally
-                {
-                    semaphore.Release();
-                }
-
-                if (_options.DelayMs > 0)
-                {
-                    await Task.Delay(_options.DelayMs, cancellationToken).ConfigureAwait(false);
-                }
-            }, cancellationToken));
-        }
-
-        await Task.WhenAll(tasks).ConfigureAwait(false);
+            onOutcome?.Invoke(outcome);
+        }).ConfigureAwait(false);
 
         return new ReplayResult(total, succeeded, failed);
+    }
+
+    private static async IAsyncEnumerable<RecordedRequest> PaceAsync(
+        List<RecordedRequest> requests, int delayMs,
+        [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    {
+        for (var index = 0; index < requests.Count; index++)
+        {
+            if (index > 0 && delayMs > 0)
+            {
+                await Task.Delay(delayMs, cancellationToken).ConfigureAwait(false);
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
+            yield return requests[index];
+        }
     }
 
     private async Task<ReplayOutcome> ReplaySingleAsync(RecordedRequest request, CancellationToken cancellationToken)
@@ -160,7 +163,7 @@ public sealed class RequestReplayer : IDisposable
             _logger.LogDebug("Replayed {Method} {Path} → {StatusCode}", request.Method, request.Path, (int)response.StatusCode);
             return new ReplayOutcome(request, true, (int)response.StatusCode, null);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
             _logger.LogWarning(ex, "Failed to replay {Method} {Path} ({RequestId})", request.Method, request.Path, request.Id);
             return new ReplayOutcome(request, false, null, ex.Message);
@@ -171,6 +174,10 @@ public sealed class RequestReplayer : IDisposable
     {
         var method = new HttpMethod(request.Method);
         var uri = $"{request.Path}{request.QueryString ?? ""}";
+        if (!uri.StartsWith('/') || uri.StartsWith("//", StringComparison.Ordinal) || uri.StartsWith("/\\", StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException("Replay requires a path relative to the configured target origin.");
+        }
         var message = new HttpRequestMessage(method, uri);
 
         // Add replay indicator header
@@ -182,6 +189,7 @@ public sealed class RequestReplayer : IDisposable
             {
                 if (key.StartsWith("Content-", StringComparison.OrdinalIgnoreCase) ||
                     key.Equals("Host", StringComparison.OrdinalIgnoreCase) ||
+                    key.Equals(ReplayHeader, StringComparison.OrdinalIgnoreCase) ||
                     key.Equals("Transfer-Encoding", StringComparison.OrdinalIgnoreCase))
                 {
                     continue;
@@ -247,13 +255,8 @@ public sealed class RequestReplayer : IDisposable
 
     private OAuthClientCredentialsProvider GetOrCreateOAuthProvider(OAuthClientCredentialsOptions options)
     {
-        if (_oauthProvider is not null)
-        {
-            return _oauthProvider;
-        }
-
-        _oauthProvider = new OAuthClientCredentialsProvider(options, _httpClient);
-        return _oauthProvider;
+        return _oauthProvider ?? LazyInitializer.EnsureInitialized(ref _oauthProvider, ref _oauthLock,
+            () => new OAuthClientCredentialsProvider(options, _httpClient));
     }
 
     private static async Task<List<RecordedRequest>> CollectAndSortAsync(

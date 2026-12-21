@@ -91,7 +91,7 @@ internal sealed class ReplayJobTracker
         try
         {
             var targetBaseUrl = request.TargetBaseUrl ?? _options.TargetBaseUrl;
-            var httpClient = _httpClientFactory.CreateClient("MemoaReplay");
+            using var httpClient = _httpClientFactory.CreateClient("MemoaReplay");
             if (!string.IsNullOrEmpty(targetBaseUrl))
             {
                 httpClient.BaseAddress = new Uri(targetBaseUrl);
@@ -110,7 +110,7 @@ internal sealed class ReplayJobTracker
             };
 
             var replayerLogger = _loggerFactory.CreateLogger<RequestReplayer>();
-            var replayer = new RequestReplayer(httpClient, replayOptions, replayerLogger);
+            using var replayer = new RequestReplayer(httpClient, replayOptions, replayerLogger);
 
             var query = new RequestQuery
             {

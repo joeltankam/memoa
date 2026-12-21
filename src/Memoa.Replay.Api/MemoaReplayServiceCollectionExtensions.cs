@@ -24,7 +24,8 @@ public static class MemoaReplayServiceCollectionExtensions
 
         services.AddSingleton(options);
         services.AddSingleton<ReplayJobTracker>();
-        services.AddHttpClient("MemoaReplay");
+        services.AddHttpClient("MemoaReplay")
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
 
         return services;
     }
@@ -44,7 +45,8 @@ public static class MemoaReplayServiceCollectionExtensions
 
         services.AddSingleton(options);
         services.AddSingleton<ReplayJobTracker>();
-        services.AddHttpClient("MemoaReplay");
+        services.AddHttpClient("MemoaReplay")
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
 
         return services;
     }

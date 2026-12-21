@@ -34,7 +34,7 @@ memoa-replay \
 |--------|---------|-------------|
 | `--timeline` | `none` | Timeline mode: `none` (parallel/delay) or `relative` (preserve original timing) |
 | `--parallelism` | `1` | Concurrent requests (only when `--timeline none`) |
-| `--delay` | `0` | Fixed delay between requests in ms (only when `--timeline none`) |
+| `--delay` | `0` | Milliseconds between dispatches across all workers, with no trailing delay (`--timeline none`) |
 | `--dry-run` | `false` | Print requests without sending |
 
 ### Authentication
@@ -89,9 +89,9 @@ memoa-replay \
 The `--timeline` option controls inter-request timing:
 
 - **`none`** (default): Fire requests as fast as possible, limited by `--parallelism` and `--delay`.
-- **`relative`**: Reproduce the exact timing between original requests. The tool computes the delta
+- **`relative`**: Wait for the recorded interval after each response. The tool computes the delta
   between consecutive `CapturedAtUtc` timestamps and waits that duration before sending the next
-  request. This reproduces the exact load pattern the API originally received.
+  request. Time spent waiting for each response adds to the total replay duration.
 
 When `--timeline relative` is set, `--parallelism` is ignored (requests are always sequential).
 
@@ -190,7 +190,8 @@ Output:
 - **Body**: Request body is replayed exactly as captured (text or binary)
 - **Content-Type**: Preserved from the original request
 - **Method**: Original HTTP method is used
-- **Path + Query**: Appended to the `--target` base URL
+- **Path + Query**: The recorded path must start with a single slash. Absolute URLs and authority overrides fail before authentication.
+- **Redirects and cookies**: The CLI and API return the first HTTP response and do not automatically share cookies between requests. Custom clients supplied to the engine control their own handler settings.
 
 ## Exit Codes
 

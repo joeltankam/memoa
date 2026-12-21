@@ -184,8 +184,11 @@ public class Program
                 Authentication = authentication
             };
 
-            using var httpClient = new HttpClient { BaseAddress = new Uri(target) };
-            var replayer = new RequestReplayer(httpClient, replayOptions, NullLogger<RequestReplayer>.Instance);
+            using var httpClient = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
+            {
+                BaseAddress = new Uri(target)
+            };
+            using var replayer = new RequestReplayer(httpClient, replayOptions, NullLogger<RequestReplayer>.Instance);
 
             var result = await replayer.ReplayAsync(
                 requestSource.ReadAsync(query, cancellationToken),

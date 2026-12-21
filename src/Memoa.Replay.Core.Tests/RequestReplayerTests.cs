@@ -34,8 +34,11 @@ internal class RequestReplayerTests
                 ? await request.Content.ReadAsByteArrayAsync(cancellationToken)
                 : null;
 
-            CapturedRequests.Add(request);
-            CapturedBodies.Add(body);
+            lock (CapturedRequests)
+            {
+                CapturedRequests.Add(request);
+                CapturedBodies.Add(body);
+            }
 
             if (_exception is not null) throw _exception;
             return new HttpResponseMessage(_statusCode);
@@ -230,6 +233,23 @@ internal class RequestReplayerTests
     }
 
     // ── Header forwarding ─────────────────────────────────────────────────────
+
+    [TestCase("https://other.invalid/orders")]
+    [TestCase("//other.invalid/orders")]
+    [TestCase("/\\other.invalid/orders")]
+    public async Task ReplayAsync_RejectsOffTargetPathsBeforeAuthentication(string path)
+    {
+        var handler = new FakeHttpMessageHandler();
+        var authenticated = false;
+        using var sut = CreateReplayer(handler, new ReplayOptions
+        {
+            Authentication = new() { ConfigureRequest = _ => authenticated = true }
+        });
+        var result = await sut.ReplayAsync(ToAsyncEnumerable([CreateRequest(path: path)]), null, CancellationToken.None);
+        result.Failed.Should().Be(1);
+        authenticated.Should().BeFalse();
+        handler.CapturedRequests.Should().BeEmpty();
+    }
 
     [Test]
     public async Task ReplayAsync_ShouldForwardCustomHeaders()
@@ -517,6 +537,48 @@ internal class RequestReplayerTests
         result.Total.Should().Be(5);
         result.Succeeded.Should().Be(5);
         handler.CapturedRequests.Should().HaveCount(5);
+    }
+
+    [TestCase(1)]
+    [TestCase(3)]
+    public async Task ReplayAsync_SpacesDispatchesAcrossWorkers(int parallelism)
+    {
+        var times = new System.Collections.Concurrent.ConcurrentQueue<TimeSpan>();
+        var timer = System.Diagnostics.Stopwatch.StartNew();
+        using var sut = CreateReplayer(new FakeHttpMessageHandler(), new ReplayOptions
+        {
+            DelayMs = 100,
+            Parallelism = parallelism,
+            Authentication = new() { ConfigureRequest = _ => times.Enqueue(timer.Elapsed) }
+        });
+        await sut.ReplayAsync(ToAsyncEnumerable([CreateRequest(), CreateRequest(), CreateRequest()]),
+            null, CancellationToken.None);
+
+        var starts = times.ToArray();
+        starts.Should().HaveCount(3);
+        (starts[1] - starts[0]).Should().BeGreaterThan(TimeSpan.FromMilliseconds(70));
+        (starts[2] - starts[1]).Should().BeGreaterThan(TimeSpan.FromMilliseconds(70));
+    }
+
+    [Test]
+    public async Task ReplayAsync_DoesNotWaitAfterLastRequest()
+    {
+        using var sut = CreateReplayer(new FakeHttpMessageHandler(), new ReplayOptions { DelayMs = 60000 });
+        using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        var result = await sut.ReplayAsync(ToAsyncEnumerable([CreateRequest()]), null, cancellation.Token);
+        result.Succeeded.Should().Be(1);
+    }
+
+    [Test]
+    public async Task ReplayAsync_RecordsIndividualTimeoutAndContinues()
+    {
+        var calls = 0;
+        using var client = new HttpClient(new MixedResultHandler(() =>
+            (HttpStatusCode.OK, ++calls == 1 ? new TaskCanceledException("timeout") : null)))
+            { BaseAddress = new Uri("http://localhost") };
+        using var sut = new RequestReplayer(client, new ReplayOptions(), NullLogger<RequestReplayer>.Instance);
+        var result = await sut.ReplayAsync(ToAsyncEnumerable([CreateRequest(), CreateRequest()]), null, CancellationToken.None);
+        result.Should().Be(new ReplayResult(2, 1, 1));
     }
 
     // ── Relative timeline mode ────────────────────────────────────────────────
