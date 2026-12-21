@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <ItemGroup>
+    <ProjectReference Include="../../src/Memoa.Sinks.File/Memoa.Sinks.File.csproj" />
+    <Content Remove="captures/**" />
+  </ItemGroup>
+</Project>

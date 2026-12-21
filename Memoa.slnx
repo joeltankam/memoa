@@ -3,6 +3,7 @@
     <Project Path="benchmarks/Memoa.Benchmarks/Memoa.Benchmarks.csproj" />
   </Folder>
   <Folder Name="/samples/">
+    <Project Path="samples/Memoa.Sample.Local/Memoa.Sample.Local.csproj" />
     <Project Path="samples/Memoa.Sample.Api/Memoa.Sample.Api.csproj" />
     <Project Path="samples/Memoa.Sample.Replay/Memoa.Sample.Replay.csproj" />
     <Project Path="samples/Memoa.Sample.Serilog/Memoa.Sample.Serilog.csproj" />

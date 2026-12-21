@@ -20,6 +20,9 @@ dotnet add package Memoa.Sinks.Redis
 Add Memoa to your ASP.NET Core application in `Program.cs`:
 
 ```csharp
+using Memoa;
+using Memoa.Sinks.File;
+
 var builder = WebApplication.CreateBuilder(args);
 
 // Register Memoa with a file system sink
