@@ -21,7 +21,7 @@ builder.Services.AddMemoa(options =>
 
 **Characteristics:**
 
-- Near-zero latency impact on HTTP responses
+- Enqueueing decouples request latency from storage while the queue has space
 - Requests may be dropped if the channel fills up (configurable)
 - Delivery is best-effort during application shutdown (drains within `ShutdownTimeout`)
 - Ordering is preserved per-worker
@@ -39,10 +39,10 @@ builder.Services.AddMemoa(options =>
 
 **Characteristics:**
 
-- Guaranteed delivery (write happens before response)
+- Each sink is attempted before the middleware returns. Failed writes are logged and counted
 - Adds latency to every captured request (depends on sink performance)
 - Simpler model — no background workers
-- Suitable for low-throughput scenarios or when durability is critical
+- Suitable when the caller can afford to wait for each sink
 
 ## Channel Full Behavior
 
@@ -52,7 +52,7 @@ When the background channel is full, the `FullMode` setting determines what happ
 |------|----------|
 | `DropWrite` (default) | The new request is discarded; a metric is emitted |
 | `DropOldest` | The oldest request in the channel is discarded to make room |
-| `Wait` | The middleware blocks until space is available (use with caution) |
+| `Wait` | Wait asynchronously for space, subject to cancellation and optional `EnqueueTimeout` |
 
 ```json
 {
@@ -64,6 +64,15 @@ When the background channel is full, the `FullMode` setting determines what happ
   }
 }
 ```
+
+In `Wait` mode, set `options.Pipeline.EnqueueTimeout = TimeSpan.FromMilliseconds(50)`
+to bound the extra wait when the queue is full. Zero drops immediately on saturation.
+The default (`null`) waits until space opens, shutdown begins or the caller cancels.
+A timeout discards only the capture. Caller cancellation still propagates.
+
+The queue bounds the number of records, not bytes or pending writers. Budget for
+request and response body limits, worker concurrency and producers waiting for space.
+All modes are best effort. A process crash can lose queued records.
 
 ## Worker Count
 
@@ -101,7 +110,7 @@ On application shutdown:
 |----------|---------------------|
 | Low-traffic API | `Background`, capacity 256, 1 worker |
 | High-traffic API | `Background`, capacity 4096, 2-4 workers |
-| Must-capture (auditing) | `Inline` or `Background` with `FullMode: Wait` |
+| Prefer backpressure to loss | `Inline` or `Background` with `FullMode: Wait` |
 | Development/debugging | `Inline` (simplest) |
 
 ## Metrics
@@ -109,7 +118,7 @@ On application shutdown:
 The pipeline emits OpenTelemetry metrics to help you tune:
 
 - `memoa.channel.queue_size` — Current channel depth (NET 7+)
-- `memoa.requests.dropped` — Requests dropped due to full channel
+- `memoa.requests.dropped` — Losses by `memoa.drop.reason` (`full`, `timeout`, `closed`)
 - `memoa.requests.captured` — Total captured requests
 - `memoa.sink.write.duration` — Histogram of sink write times
 

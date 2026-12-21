@@ -147,7 +147,7 @@ Test projects and Moq's `DynamicProxyGenAssembly2` are granted internal access v
 
 ## Threading Model
 
-- **Background mode:** Single-writer channel, N-reader workers
+- **Background mode:** Concurrent HTTP producers share one bounded channel with N worker readers
 - Workers run as `Task.Run` managed by `BackgroundRequestPipeline` (IHostedService)
 - Sink writes are serialized per-worker (no concurrent writes to the same sink from one worker)
 - Multiple workers may write to the same sink concurrently — sinks must be thread-safe

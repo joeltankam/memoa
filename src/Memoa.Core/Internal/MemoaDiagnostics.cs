@@ -21,7 +21,7 @@ internal static class MemoaDiagnostics
 
     public static readonly Counter<long> RequestsDropped = Meter.CreateCounter<long>(
         "memoa.requests.dropped",
-        description: "Total number of captured requests dropped (channel full).");
+        description: "Total number of captured requests dropped due to capacity, timeout or channel closure.");
 
     public static readonly Counter<long> RequestsWritten = Meter.CreateCounter<long>(
         "memoa.requests.written",

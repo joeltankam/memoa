@@ -34,7 +34,7 @@ builder.Services.AddOpenTelemetry()
 |--------|------|------|-------------|
 | `memoa.requests.captured` | Counter | — | Total requests captured by the middleware |
 | `memoa.requests.skipped` | Counter | — | Requests skipped by filters |
-| `memoa.requests.dropped` | Counter | — | Requests dropped (channel full) |
+| `memoa.requests.dropped` | Counter | — | Captures discarded by `memoa.drop.reason` (`full`, `timeout`, `closed`) |
 | `memoa.requests.written` | Counter | — | Requests successfully written to sinks |
 | `memoa.requests.failed` | Counter | — | Requests that failed to write to sinks |
 | `memoa.sink.write.duration` | Histogram | ms | Duration of individual sink write operations |
@@ -57,7 +57,7 @@ Memoa uses `Microsoft.Extensions.Logging` with structured log messages:
 | Level | Category | Example |
 |-------|----------|---------|
 | Debug | `Memoa.*Sink` | "Wrote captured request {RequestId} to {Target}" |
-| Warning | `Memoa.Internal.BackgroundRequestPipeline` | "Dropped captured request {RequestId} due to full channel" |
+| Debug | `Memoa.Internal.BackgroundRequestPipeline` | "Dropped captured request {RequestId} ({Reason})" |
 | Warning | `Memoa.*Sink` | "Failed to deserialize file {FilePath}, skipping" |
 | Information | `Memoa.Internal.BackgroundRequestPipeline` | "Starting {WorkerCount} Memoa background pipeline worker(s)" |
 | Error | `Memoa.Internal.BackgroundRequestPipeline` | "Error writing request {RequestId} to sink {SinkType}" |

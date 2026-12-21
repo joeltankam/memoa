@@ -41,7 +41,20 @@ internal sealed class BackgroundRequestPipeline : IRequestPipeline, IHostedServi
             }
         };
 
-        _channel = Channel.CreateBounded<RecordedRequest>(channelOptions);
+        if (_options.EnqueueTimeout is { } timeout && (timeout < TimeSpan.Zero || timeout.TotalMilliseconds > int.MaxValue))
+        {
+            throw new ArgumentOutOfRangeException(nameof(options), "EnqueueTimeout must be between zero and Int32.MaxValue milliseconds.");
+        }
+
+        // TryWrite succeeds even when the channel discards an item. The callback
+        // offsets the enqueue increment for both DropOldest and DropWrite.
+        _channel = Channel.CreateBounded<RecordedRequest>(channelOptions, dropped =>
+        {
+#if NET7_0_OR_GREATER
+            MemoaDiagnostics.ChannelQueueSize.Add(-1);
+#endif
+            RecordDrop(dropped, "full");
+        });
     }
 
     public ValueTask SubmitAsync(RecordedRequest request, CancellationToken cancellationToken)
@@ -60,18 +73,48 @@ internal sealed class BackgroundRequestPipeline : IRequestPipeline, IHostedServi
             return WriteWithWaitAsync(request, cancellationToken);
         }
 
-        // Otherwise the item was dropped by the channel
-        MemoaDiagnostics.RequestsDropped.Add(1);
-        _logger.LogWarning("Dropped captured request {RequestId} due to full channel", request.Id);
+        RecordDrop(request, "closed");
         return ValueTask.CompletedTask;
     }
 
     private async ValueTask WriteWithWaitAsync(RecordedRequest request, CancellationToken cancellationToken)
     {
-        await _channel.Writer.WriteAsync(request, cancellationToken).ConfigureAwait(false);
+        using var deadline = _options.EnqueueTimeout.HasValue
+            ? CancellationTokenSource.CreateLinkedTokenSource(cancellationToken)
+            : null;
+        if (_options.EnqueueTimeout is { } timeout)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (timeout == TimeSpan.Zero)
+            {
+                RecordDrop(request, "timeout");
+                return;
+            }
+
+            deadline!.CancelAfter(timeout);
+        }
+
+        try
+        {
+            await _channel.Writer.WriteAsync(request, deadline?.Token ?? cancellationToken).ConfigureAwait(false);
 #if NET7_0_OR_GREATER
-        MemoaDiagnostics.ChannelQueueSize.Add(1);
+            MemoaDiagnostics.ChannelQueueSize.Add(1);
 #endif
+        }
+        catch (OperationCanceledException) when (deadline?.IsCancellationRequested == true && !cancellationToken.IsCancellationRequested)
+        {
+            RecordDrop(request, "timeout");
+        }
+        catch (ChannelClosedException)
+        {
+            RecordDrop(request, "closed");
+        }
+    }
+
+    private void RecordDrop(RecordedRequest request, string reason)
+    {
+        MemoaDiagnostics.RequestsDropped.Add(1, new KeyValuePair<string, object?>("memoa.drop.reason", reason));
+        _logger.LogDebug("Dropped captured request {RequestId} ({Reason})", request.Id, reason);
     }
 
     public Task StartAsync(CancellationToken cancellationToken)

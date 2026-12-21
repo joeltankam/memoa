@@ -113,6 +113,7 @@ builder.Services
 | `Mode` | `PipelineMode` | `Background` | `Background` (async, low-latency) or `Inline` (sync) |
 | `ChannelCapacity` | `int` | `1024` | Bounded capacity of the background channel |
 | `FullMode` | `ChannelFullMode` | `DropWrite` | Behavior when channel is full: `Wait`, `DropOldest`, `DropWrite` |
+| `EnqueueTimeout` | `TimeSpan?` | `null` | Maximum wait on a full queue in `Wait` mode, from zero to 2,147,483,647 ms |
 | `WorkerCount` | `int` | `1` | Number of background workers writing to sinks |
 | `ShutdownTimeout` | `TimeSpan` | `30s` | Max time to drain the channel on app shutdown |
 

@@ -60,6 +60,12 @@ public sealed class MemoaPipelineOptions
     public ChannelFullMode FullMode { get; set; } = ChannelFullMode.DropWrite;
 
     /// <summary>
+    /// Maximum wait for a full queue in Wait mode. Null waits until space is available
+    /// or the request is cancelled. Zero drops immediately when full.
+    /// </summary>
+    public TimeSpan? EnqueueTimeout { get; set; }
+
+    /// <summary>
     /// Number of background workers consuming from the channel. Default: 1.
     /// </summary>
     public int WorkerCount { get; set; } = 1;
