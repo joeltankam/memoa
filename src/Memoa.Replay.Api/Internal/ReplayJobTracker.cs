@@ -103,6 +103,7 @@ internal sealed class ReplayJobTracker
             var replayOptions = new ReplayOptions
             {
                 Mode = timelineMode,
+                MaxRequests = request.Take,
                 Parallelism = parallelism,
                 DryRun = request.DryRun,
                 TargetBaseUrl = targetBaseUrl,
@@ -188,6 +189,18 @@ internal sealed class ReplayJobTracker
         if (!string.IsNullOrEmpty(request.AuthBearerToken))
         {
             return new ReplayAuthentication { BearerToken = request.AuthBearerToken };
+        }
+
+        // Server credentials belong only to the configured origin. An override
+        // without an explicit credential must never inherit them across origins.
+        if (request.TargetBaseUrl is not null &&
+            (!Uri.TryCreate(_options.TargetBaseUrl, UriKind.Absolute, out var configured) ||
+             !Uri.TryCreate(request.TargetBaseUrl, UriKind.Absolute, out var target) ||
+             !string.Equals(configured.Scheme, target.Scheme, StringComparison.OrdinalIgnoreCase) ||
+             !string.Equals(configured.IdnHost, target.IdnHost, StringComparison.OrdinalIgnoreCase) ||
+             configured.Port != target.Port))
+        {
+            return null;
         }
 
         return _options.TargetAuthentication;

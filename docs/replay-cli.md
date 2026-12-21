@@ -50,6 +50,7 @@ memoa-replay \
 
 | Option | Description |
 |--------|-------------|
+| `--take` | Stop after this many matches in source order, then sort by capture time. Zero sends nothing. |
 | `--from` | Only replay requests captured after this UTC time |
 | `--to` | Only replay requests captured before this UTC time |
 | `--methods` | Only replay these HTTP methods |

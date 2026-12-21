@@ -98,13 +98,19 @@ Trigger a fire-and-forget replay session. Returns immediately with `202 Accepted
   "pathPattern": "/api/orders/**",
   "methods": ["POST", "PUT"],
   "take": 100,
-  "timelineMode": "Relative",
+  "timelineMode": 1,
   "parallelism": 5,
   "targetBaseUrl": "https://staging.api.example.com",
   "dryRun": false,
   "authBearerToken": "eyJhbGciOiJIUzI1NiIs..."
 }
 ```
+
+The engine stops reading after `take` matches in source order and sorts only
+those recordings. Zero selects nothing. Omit the field for an unlimited run.
+A target override inherits server authentication only when the scheme, host
+and port match the configured target. Restrict endpoint access to trusted
+operators who are allowed to select replay destinations.
 
 The `authBearerToken` field is optional. When provided, it overrides the server-configured
 `TargetAuthentication` for this job only.
@@ -212,7 +218,7 @@ distinguish replay traffic from live traffic.
 | `AuthorizationPolicy` | `string?` | `null` | ASP.NET Core policy name |
 | `ApiKeyHeaderName` | `string` | `"X-Api-Key"` | Header name for API key auth |
 | `ApiKey` | `string?` | `null` | Expected API key value |
-| `TargetBaseUrl` | `string?` | `null` | Default replay target (null = self) |
+| `TargetBaseUrl` | `string?` | `null` | Default replay target. Configure an absolute HTTP(S) URL for live runs. |
 | `DefaultTimelineMode` | `TimelineMode` | `None` | Default timeline mode |
 | `MaxParallelism` | `int` | `10` | Max allowed parallelism per job |
 | `TargetAuthentication` | `ReplayAuthentication?` | `null` | Default auth for the replay target (see below) |

@@ -6,6 +6,11 @@ namespace Memoa.Replay;
 public sealed class ReplayOptions
 {
     /// <summary>
+    /// Maximum records to consume in source order before sorting. Null is unlimited.
+    /// </summary>
+    public int? MaxRequests { get; set; }
+
+    /// <summary>
     /// The timeline mode controlling inter-request timing.
     /// Default: <see cref="TimelineMode.None"/>.
     /// </summary>

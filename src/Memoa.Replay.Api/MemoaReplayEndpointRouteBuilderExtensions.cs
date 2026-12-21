@@ -105,6 +105,11 @@ public static class MemoaReplayEndpointRouteBuilderExtensions
 
     private static IResult RunReplayDelegate(ReplayRunRequest request, HttpContext context)
     {
+        if (request.Take is < 0)
+        {
+            return Results.BadRequest("take must be non-negative.");
+        }
+
         var options = context.RequestServices.GetRequiredService<MemoaReplayApiOptions>();
         var prefix = options.RoutePrefix.TrimEnd('/');
         var tracker = context.RequestServices.GetRequiredService<ReplayJobTracker>();

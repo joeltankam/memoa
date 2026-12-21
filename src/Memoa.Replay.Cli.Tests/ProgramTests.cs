@@ -15,6 +15,14 @@ internal class ProgramTests
     }
 
     [Test]
+    public async Task Main_RejectsNegativeTake()
+    {
+        var exitCode = await Program.Main(["--source", "file", "--directory", "unused",
+            "--target", "http://localhost", "--take", "-1", "--dry-run"]);
+        exitCode.Should().NotBe(0);
+    }
+
+    [Test]
     public async Task Main_ShouldShowHelp_WhenHelpFlagIsUsed()
     {
         var originalOut = Console.Out;
@@ -30,6 +38,7 @@ internal class ProgramTests
             output.Should().Contain("--source");
             output.Should().Contain("--target");
             output.Should().Contain("--timeline");
+            output.Should().Contain("--take");
             output.Should().Contain("--dry-run");
             output.Should().Contain("--auth-token");
             output.Should().Contain("--auth-header");

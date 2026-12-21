@@ -42,7 +42,7 @@ public sealed class RequestReplayer : IDisposable
         Action<ReplayOutcome>? onOutcome,
         CancellationToken cancellationToken)
     {
-        var sorted = await CollectAndSortAsync(requests, cancellationToken).ConfigureAwait(false);
+        var sorted = await CollectAndSortAsync(requests, _options.MaxRequests, cancellationToken).ConfigureAwait(false);
 
         if (sorted.Count == 0)
         {
@@ -261,13 +261,19 @@ public sealed class RequestReplayer : IDisposable
 
     private static async Task<List<RecordedRequest>> CollectAndSortAsync(
         IAsyncEnumerable<RecordedRequest> requests,
+        int? maxRequests,
         CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (maxRequests is < 0) throw new ArgumentOutOfRangeException(nameof(maxRequests));
+        if (maxRequests == 0) return [];
+
         var list = new List<RecordedRequest>();
 
         await foreach (var request in requests.WithCancellation(cancellationToken).ConfigureAwait(false))
         {
             list.Add(request);
+            if (list.Count == maxRequests) break;
         }
 
         list.Sort((a, b) => a.CapturedAtUtc.CompareTo(b.CapturedAtUtc));

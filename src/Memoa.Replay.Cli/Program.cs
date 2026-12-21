@@ -41,6 +41,7 @@ public class Program
         var authOAuthScopeOption = new Option<string?>("--auth-oauth-scope") { Description = "OAuth scope (e.g., 'api://my-app/.default')." };
 
         // Query filters
+        var takeOption = new Option<int?>("--take") { Description = "Maximum matching records to read before sorting." };
         var fromOption = new Option<DateTimeOffset?>("--from") { Description = "Only replay requests captured after this UTC time." };
         var toOption = new Option<DateTimeOffset?>("--to") { Description = "Only replay requests captured before this UTC time." };
         var methodsOption = new Option<string[]?>("--methods") { Description = "Only replay these HTTP methods." };
@@ -60,6 +61,7 @@ public class Program
             authOAuthClientIdOption,
             authOAuthClientSecretOption,
             authOAuthScopeOption,
+            takeOption,
             fromOption,
             toOption,
             methodsOption,
@@ -78,7 +80,7 @@ public class Program
         rootCommand.Action = new ReplayAction(
             sourceOption, targetOption, timelineOption, parallelismOption, delayOption, dryRunOption,
             authTokenOption, authHeaderOption, authOAuthEndpointOption, authOAuthClientIdOption, authOAuthClientSecretOption, authOAuthScopeOption,
-            fromOption, toOption, methodsOption, pathPatternOption);
+            takeOption, fromOption, toOption, methodsOption, pathPatternOption);
 
         var config = new CommandLineConfiguration(rootCommand);
         return await config.InvokeAsync(args).ConfigureAwait(false);
@@ -98,6 +100,7 @@ public class Program
         private readonly Option<string?> _authOAuthClientId;
         private readonly Option<string?> _authOAuthClientSecret;
         private readonly Option<string?> _authOAuthScope;
+        private readonly Option<int?> _take;
         private readonly Option<DateTimeOffset?> _from;
         private readonly Option<DateTimeOffset?> _to;
         private readonly Option<string[]?> _methods;
@@ -109,7 +112,7 @@ public class Program
             Option<string?> authToken, Option<string?> authHeader,
             Option<string?> authOAuthEndpoint, Option<string?> authOAuthClientId,
             Option<string?> authOAuthClientSecret, Option<string?> authOAuthScope,
-            Option<DateTimeOffset?> from, Option<DateTimeOffset?> to,
+            Option<int?> take, Option<DateTimeOffset?> from, Option<DateTimeOffset?> to,
             Option<string[]?> methods, Option<string?> pathPattern)
         {
             _source = source;
@@ -124,6 +127,7 @@ public class Program
             _authOAuthClientId = authOAuthClientId;
             _authOAuthClientSecret = authOAuthClientSecret;
             _authOAuthScope = authOAuthScope;
+            _take = take;
             _from = from;
             _to = to;
             _methods = methods;
@@ -143,8 +147,16 @@ public class Program
                 ? TimelineMode.Relative
                 : TimelineMode.None;
 
+            var take = parseResult.GetValue(_take);
+            if (take is < 0)
+            {
+                await Console.Error.WriteLineAsync("Error: --take must be non-negative.").ConfigureAwait(false);
+                return 1;
+            }
+
             var query = new RequestQuery
             {
+                Take = take,
                 From = parseResult.GetValue(_from),
                 To = parseResult.GetValue(_to),
                 Methods = parseResult.GetValue(_methods),
@@ -177,6 +189,7 @@ public class Program
             var replayOptions = new ReplayOptions
             {
                 Mode = timelineMode,
+                MaxRequests = take,
                 Parallelism = parallelism,
                 DelayMs = delay,
                 DryRun = dryRun,

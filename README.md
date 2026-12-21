@@ -34,7 +34,7 @@ In a second terminal at the repository root, send a request and preview its repl
 
 ```bash
 curl http://127.0.0.1:5080/hello
-dotnet run --project src/Memoa.Replay.Cli -- --source file --directory samples/Memoa.Sample.Local/captures --target http://127.0.0.1:5080 --dry-run
+dotnet run --project src/Memoa.Replay.Cli -- --source file --directory samples/Memoa.Sample.Local/captures --target http://127.0.0.1:5080 --take 1 --dry-run
 ```
 
 ```text
@@ -43,7 +43,7 @@ dotnet run --project src/Memoa.Replay.Cli -- --source file --directory samples/M
 Replay complete: 1 total, 1 succeeded, 0 failed
 ```
 
-The preview sends no traffic. Use an isolated target for live replay.
+`--take 1` selects the first matching recording in source order. The preview sends no traffic. Use an isolated target for live replay.
 Replaying a write can repeat its side effects.
 
 ## Add capture to your app

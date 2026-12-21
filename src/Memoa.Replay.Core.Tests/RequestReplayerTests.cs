@@ -92,6 +92,24 @@ internal class RequestReplayerTests
     // ── Empty source ──────────────────────────────────────────────────────────
 
     [Test]
+    public async Task ReplayAsync_StopsReadingBeforeSortingTheSelectedRecords()
+    {
+        static async IAsyncEnumerable<RecordedRequest> ReadAsync()
+        {
+            await Task.CompletedTask;
+            yield return CreateRequest(path: "/later", capturedAt: DateTimeOffset.UnixEpoch.AddDays(1));
+            yield return CreateRequest(path: "/first", capturedAt: DateTimeOffset.UnixEpoch);
+            throw new InvalidOperationException("Source was read beyond the limit.");
+        }
+
+        var handler = new FakeHttpMessageHandler();
+        using var sut = CreateReplayer(handler, new ReplayOptions { MaxRequests = 2 });
+        var result = await sut.ReplayAsync(ReadAsync(), null, CancellationToken.None);
+        result.Total.Should().Be(2);
+        handler.CapturedRequests.Select(m => m.RequestUri!.AbsolutePath).Should().Equal("/first", "/later");
+    }
+
+    [Test]
     public async Task ReplayAsync_ShouldReturnZero_WhenSourceIsEmpty()
     {
         // Arrange

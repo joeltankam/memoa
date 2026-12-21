@@ -188,6 +188,35 @@ internal class ReplayJobTrackerTests
         handler.CapturedRequests.Should().HaveCount(3);
     }
 
+    [TestCase(0)]
+    [TestCase(1)]
+    public async Task ExecuteJob_EnforcesTakeWhenSourceIgnoresIt(int take)
+    {
+        var (tracker, handler) = CreateTracker(requests: [CreateRecordedRequest(), CreateRecordedRequest()]);
+        var job = tracker.StartJob(new ReplayRunRequest { Take = take });
+        await WaitForJobAsync(tracker, job.JobId);
+        handler.CapturedRequests.Should().HaveCount(take);
+        tracker.GetJob(job.JobId)!.Result!.Total.Should().Be(take);
+    }
+
+    [TestCase("https://staging.invalid:443/other", true)]
+    [TestCase("https://other.invalid", false)]
+    [TestCase("http://staging.invalid", false)]
+    [TestCase("https://staging.invalid:8443", false)]
+    public async Task ExecuteJob_RestrictsServerAuthenticationToConfiguredOrigin(string target, bool sendAuth)
+    {
+        var options = new MemoaReplayApiOptions
+        {
+            TargetBaseUrl = "https://staging.invalid",
+            TargetAuthentication = new() { BearerToken = "server-token" }
+        };
+        var (tracker, handler) = CreateTracker(options, [CreateRecordedRequest()]);
+        var job = tracker.StartJob(new ReplayRunRequest { TargetBaseUrl = target });
+        await WaitForJobAsync(tracker, job.JobId);
+        var auth = handler.CapturedRequests.Single().Headers.Authorization;
+        (auth?.Parameter).Should().Be(sendAuth ? "server-token" : null);
+    }
+
     [Test]
     public async Task ExecuteJob_ShouldSetDryRun_WhenRequestedInRunRequest()
     {
