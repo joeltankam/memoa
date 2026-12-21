@@ -126,6 +126,12 @@ HTTP Request → MemoaMiddleware → IRequestPipeline → IRequestSink(s)
                           InlineRequestPipeline (sync)
 ```
 
+## Performance and overload
+
+Run the [capture benchmark](docs/benchmarks.md) to compare middleware latency,
+allocation and loss with healthy and stalled sinks. See [pipeline behavior](docs/pipeline.md)
+for bounded waits, drop policies and delivery semantics.
+
 ## Building
 
 ```bash
