@@ -37,7 +37,8 @@ builder.Services.AddOpenTelemetry()
 | `memoa.requests.dropped` | Counter | — | Captures discarded by `memoa.drop.reason` (`full`, `timeout`, `closed`) |
 | `memoa.requests.written` | Counter | — | Requests successfully written to sinks |
 | `memoa.requests.failed` | Counter | — | Requests that failed to write to sinks |
-| `memoa.sink.write.duration` | Histogram | ms | Duration of individual sink write operations |
+| `memoa.sink.retries` | Counter | — | Additional background attempts by `memoa.sink.type` |
+| `memoa.sink.write.duration` | Histogram | ms | Successful sink write duration including retry waits |
 | `memoa.channel.queue_size` | UpDownCounter | — | Current background channel depth (.NET 7+) |
 
 ### Subscribing to Metrics

@@ -115,6 +115,8 @@ builder.Services
 | `FullMode` | `ChannelFullMode` | `DropWrite` | Behavior when channel is full: `Wait`, `DropOldest`, `DropWrite` |
 | `EnqueueTimeout` | `TimeSpan?` | `null` | Maximum wait on a full queue in `Wait` mode, from zero to 2,147,483,647 ms |
 | `WorkerCount` | `int` | `1` | Number of background workers writing to sinks |
+| `MaxSinkRetries` | `int` | `0` | Additional background attempts per sink (0–10) |
+| `ShouldRetry` | delegate | `null` | Optional per-sink exception classifier, configured in code |
 | `ShutdownTimeout` | `TimeSpan` | `30s` | Max time to drain the channel on app shutdown |
 
 ### Sampling Options (`MemoaSamplingOptions`)

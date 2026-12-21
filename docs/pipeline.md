@@ -85,6 +85,31 @@ options.Pipeline.WorkerCount = 4;
 Each worker independently reads from the channel and writes to all registered sinks.
 Ordering across workers is not guaranteed when `WorkerCount > 1`.
 
+## Background retries and duplicate writes
+
+Each worker tries each sink once by default. To retry a transient failure, set
+`MaxSinkRetries` (1–10). Only the failing sink receives another attempt, with
+the same `RecordedRequest.Id`. The built-in policy retries I/O exceptions,
+HTTP transport errors without a status code, and timeouts. Override the policy
+in code when different sinks have different delivery requirements.
+
+```csharp
+options.Pipeline.MaxSinkRetries = 3;
+options.Pipeline.ShouldRetry = (sink, error) =>
+    sink is Memoa.Sinks.File.FileSink && error is IOException;
+```
+
+Workers wait 50–100 ms before the first retry. The range doubles up to
+2.5–5 seconds, with a randomized delay per attempt. Shutdown cancellation
+interrupts backoff. While waiting, that worker cannot serve other requests
+or later sinks. Monitor queue depth and drops when enabling retries.
+
+A write may succeed before the sink reports a timeout. Use the record ID as a
+unique key or deduplicate in the consumer. Append-only destinations such as
+Redis Streams can receive duplicates. The queue is in memory and has no crash
+recovery. The written and failed counters describe final per-sink outcomes.
+The retry counter counts additional attempts separately.
+
 ## Shutdown Behavior
 
 On application shutdown:

@@ -259,6 +259,56 @@ internal class BackgroundRequestPipelineTests
         await wait.Should().ThrowAsync<OperationCanceledException>();
     }
 
+    [TestCase(0, 1, 1)]
+    [TestCase(2, 1, 2)]
+    [TestCase(2, 5, 3)]
+    public async Task TransientFault_RetriesOnlyTheFailingSink(int retries, int failures, int expectedAttempts)
+    {
+        var ids = new List<Guid>();
+        var flaky = new Mock<IRequestSink>();
+        flaky.Setup(s => s.WriteAsync(It.IsAny<RecordedRequest>(), It.IsAny<CancellationToken>()))
+            .Returns((RecordedRequest request, CancellationToken _) =>
+            {
+                ids.Add(request.Id);
+                return ids.Count <= failures ? ValueTask.FromException(new IOException("storage offline")) : ValueTask.CompletedTask;
+            });
+        var healthy = new Mock<IRequestSink>();
+        healthy.Setup(s => s.WriteAsync(It.IsAny<RecordedRequest>(), It.IsAny<CancellationToken>()))
+            .Returns(ValueTask.CompletedTask);
+        var options = new MemoaOptions { Pipeline = new() { MaxSinkRetries = retries } };
+        using var pipeline = new BackgroundRequestPipeline([healthy.Object, flaky.Object], Options.Create(options),
+            NullLogger<BackgroundRequestPipeline>.Instance);
+        var record = CreateRecordedRequest();
+        await pipeline.StartAsync(CancellationToken.None);
+        await pipeline.SubmitAsync(record, CancellationToken.None);
+        await pipeline.StopAsync(CancellationToken.None);
+
+        ids.Should().Equal(Enumerable.Repeat(record.Id, expectedAttempts));
+        healthy.Verify(s => s.WriteAsync(record, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [TestCase(0)]
+    [TestCase(2)]
+    public async Task SinkCancellation_DoesNotTerminateTheWorkerOrSkipOtherSinks(int retries)
+    {
+        var faulty = new Mock<IRequestSink>();
+        faulty.Setup(s => s.WriteAsync(It.IsAny<RecordedRequest>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new OperationCanceledException("sink-local timeout"));
+        var healthy = new Mock<IRequestSink>();
+        healthy.Setup(s => s.WriteAsync(It.IsAny<RecordedRequest>(), It.IsAny<CancellationToken>()))
+            .Returns(ValueTask.CompletedTask);
+        var options = new MemoaOptions { Pipeline = new() { MaxSinkRetries = retries, ShouldRetry = (_, _) => false } };
+        using var pipeline = new BackgroundRequestPipeline([faulty.Object, healthy.Object], Options.Create(options),
+            NullLogger<BackgroundRequestPipeline>.Instance);
+        await pipeline.StartAsync(CancellationToken.None);
+        await pipeline.SubmitAsync(CreateRecordedRequest(), CancellationToken.None);
+        await pipeline.SubmitAsync(CreateRecordedRequest(), CancellationToken.None);
+        await pipeline.StopAsync(CancellationToken.None);
+
+        healthy.Verify(s => s.WriteAsync(It.IsAny<RecordedRequest>(), It.IsAny<CancellationToken>()), Times.Exactly(2));
+        faulty.Verify(s => s.WriteAsync(It.IsAny<RecordedRequest>(), It.IsAny<CancellationToken>()), Times.Exactly(2));
+    }
+
     private static RecordedRequest CreateRecordedRequest()
     {
         return new RecordedRequest

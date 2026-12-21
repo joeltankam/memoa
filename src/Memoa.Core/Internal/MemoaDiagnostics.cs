@@ -31,6 +31,10 @@ internal static class MemoaDiagnostics
         "memoa.requests.failed",
         description: "Total number of captured requests that failed to write to sinks.");
 
+    public static readonly Counter<long> SinkRetries = Meter.CreateCounter<long>(
+        "memoa.sink.retries",
+        description: "Additional background sink write attempts.");
+
     public static readonly Histogram<double> SinkWriteDuration = Meter.CreateHistogram<double>(
         "memoa.sink.write.duration",
         unit: "ms",

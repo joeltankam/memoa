@@ -28,6 +28,11 @@ internal sealed class BackgroundRequestPipeline : IRequestPipeline, IHostedServi
         _logger = logger;
         _options = options.Value.Pipeline;
 
+        if (_options.MaxSinkRetries is < 0 or > 10)
+        {
+            throw new ArgumentOutOfRangeException(nameof(options), "MaxSinkRetries must be between zero and ten.");
+        }
+
         var channelOptions = new BoundedChannelOptions(_options.ChannelCapacity)
         {
             SingleWriter = false,
@@ -194,14 +199,21 @@ internal sealed class BackgroundRequestPipeline : IRequestPipeline, IHostedServi
             var sw = Stopwatch.StartNew();
             try
             {
-                await sink.WriteAsync(request, cancellationToken).ConfigureAwait(false);
+                if (_options.MaxSinkRetries == 0)
+                {
+                    await sink.WriteAsync(request, cancellationToken).ConfigureAwait(false);
+                }
+                else
+                {
+                    await WriteWithRetriesAsync(sink, request, cancellationToken).ConfigureAwait(false);
+                }
                 sw.Stop();
 
                 MemoaDiagnostics.RequestsWritten.Add(1);
                 MemoaDiagnostics.SinkWriteDuration.Record(sw.Elapsed.TotalMilliseconds,
                     new KeyValuePair<string, object?>("memoa.sink.type", sink.GetType().Name));
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
             {
                 sw.Stop();
                 MemoaDiagnostics.RequestsFailed.Add(1);
@@ -209,6 +221,33 @@ internal sealed class BackgroundRequestPipeline : IRequestPipeline, IHostedServi
 
                 _logger.LogError(ex, "Failed to write request {RequestId} to sink {SinkType}",
                     request.Id, sink.GetType().Name);
+            }
+        }
+    }
+
+    private async ValueTask WriteWithRetriesAsync(IRequestSink sink, RecordedRequest request, CancellationToken cancellationToken)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            try
+            {
+                await sink.WriteAsync(request, cancellationToken).ConfigureAwait(false);
+                return;
+            }
+            catch (Exception ex) when (attempt < _options.MaxSinkRetries && !cancellationToken.IsCancellationRequested)
+            {
+                var transient = _options.ShouldRetry?.Invoke(sink, ex)
+                    ?? (ex is IOException or TimeoutException or HttpRequestException { StatusCode: null }
+                        or TaskCanceledException { InnerException: TimeoutException });
+                if (!transient) throw;
+
+                // Exponential backoff with jitter prevents synchronized retries across workers.
+                var ceilingMs = Math.Min(5000, 100 << attempt);
+                var delayMs = Random.Shared.Next(ceilingMs / 2, ceilingMs + 1);
+                await Task.Delay(delayMs, cancellationToken).ConfigureAwait(false);
+                MemoaDiagnostics.SinkRetries.Add(1,
+                    new KeyValuePair<string, object?>("memoa.sink.type", sink.GetType().Name));
             }
         }
     }

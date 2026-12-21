@@ -71,6 +71,18 @@ public sealed class MemoaPipelineOptions
     public int WorkerCount { get; set; } = 1;
 
     /// <summary>
+    /// Number of additional attempts per background sink write. Zero disables retries
+    /// (the default). Enable only for sinks that can tolerate duplicate writes.
+    /// </summary>
+    public int MaxSinkRetries { get; set; }
+
+    /// <summary>
+    /// Optional per-sink transient failure classifier. Defaults to IO, HTTP transport
+    /// and timeout errors. Called only when a retry is available.
+    /// </summary>
+    public Func<IRequestSink, Exception, bool>? ShouldRetry { get; set; }
+
+    /// <summary>
     /// Maximum time to wait for the background channel to drain on shutdown.
     /// </summary>
     public TimeSpan ShutdownTimeout { get; set; } = TimeSpan.FromSeconds(30);
