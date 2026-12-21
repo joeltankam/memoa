@@ -13,6 +13,11 @@ internal static class GlobMatcher
     /// </summary>
     public static bool IsMatch(string value, string pattern)
     {
+        if (!pattern.Contains('*') && !pattern.Contains('?'))
+        {
+            return string.Equals(value, pattern, StringComparison.OrdinalIgnoreCase);
+        }
+
         var regexPattern = GlobToRegex(pattern);
         return Regex.IsMatch(value, regexPattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     }

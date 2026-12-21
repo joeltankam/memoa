@@ -40,7 +40,7 @@ builder.Services
     "Capture": {
       "IncludeHeaders": true,
       "HeaderAllowList": [],
-      "HeaderDenyList": ["Authorization", "Cookie", "Set-Cookie", "Proxy-Authorization"],
+      "HeaderDenyList": ["Authorization", "Cookie", "Set-Cookie", "Proxy-Authorization", "X-Api-Key"],
       "IncludeQueryString": true,
       "IncludeBody": true,
       "MaxBodySizeBytes": 1048576,
@@ -90,6 +90,8 @@ builder.Services
 | `IncludeHeaders` | `bool` | `true` | Capture request headers |
 | `HeaderAllowList` | `string[]` | `[]` | If non-empty, only capture matching headers (glob) |
 | `HeaderDenyList` | `string[]` | `[Authorization, Cookie, ...]` | Never capture these headers (glob) |
+| `QueryParameterDenyList` | `string[]` | [Default names](../src/Memoa.Core/Configuration/MemoaCaptureOptions.cs) | Omit all occurrences of matching query parameters |
+| `BodyExcludePathPatterns` | `string[]` | `/replay/run` with or without a trailing slash | Skip both bodies but retain metadata for matching paths |
 | `IncludeQueryString` | `bool` | `true` | Capture the query string |
 | `IncludeBody` | `bool` | `true` | Capture the request body |
 | `MaxBodySizeBytes` | `int` | `1048576` (1 MB) | Maximum body size; larger bodies are truncated |

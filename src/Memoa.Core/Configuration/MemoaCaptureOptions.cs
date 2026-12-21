@@ -25,13 +25,30 @@ public sealed class MemoaCaptureOptions
         "Authorization",
         "Cookie",
         "Set-Cookie",
-        "Proxy-Authorization"
+        "Proxy-Authorization",
+        "X-Api-Key"
     ];
 
     /// <summary>
     /// Whether to capture the query string. Default: <c>true</c>.
     /// </summary>
     public bool IncludeQueryString { get; set; } = true;
+
+    /// <summary>
+    /// Query parameter names omitted from recordings. Names are decoded and
+    /// compared case-insensitively. Clear the list to keep every parameter.
+    /// </summary>
+    public List<string> QueryParameterDenyList { get; set; } =
+    [
+        "access_token", "refresh_token", "id_token", "token", "api_key",
+        "apikey", "api-key", "client_secret", "password", "sig", "signature"
+    ];
+
+    /// <summary>
+    /// Path globs for which both request and response bodies are omitted.
+    /// The default protects the replay job endpoint, which accepts credentials.
+    /// </summary>
+    public List<string> BodyExcludePathPatterns { get; set; } = ["/replay/run", "/replay/run/"];
 
     /// <summary>
     /// Whether to capture the request body. Default: <c>true</c>.

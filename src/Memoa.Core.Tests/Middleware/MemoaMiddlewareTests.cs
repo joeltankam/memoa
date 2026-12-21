@@ -228,6 +228,63 @@ internal class MemoaMiddlewareTests
         host.Dispose();
     }
 
+    [TestCase("?a=1&ACCESS_TOKEN=secret&a=b%2Bc&token=one&token=two", "?a=1&a=b%2Bc")]
+    [TestCase("?api%2Bkey=secret&password=hidden&api_key=another", null)]
+    [TestCase("?flag&ref=public&custom=secret", "?flag&ref=public")]
+    public async Task Capture_ExcludesSensitiveQueryParametersAndHeaders(string query, string? expected)
+    {
+        var (host, client, sink) = await CreateTestHost(options =>
+        {
+            options.CorrelationIdHeader = "X-Api-Key";
+            options.Capture.QueryParameterDenyList.Add("custom");
+            options.Capture.QueryParameterDenyList.Add("api+key");
+        }, context => context.Response.WriteAsync(context.Request.QueryString.Value!));
+        using (host)
+        using (client)
+        {
+            RecordedRequest? captured = null;
+            sink.Setup(s => s.WriteAsync(It.IsAny<RecordedRequest>(), It.IsAny<CancellationToken>()))
+                .Callback<RecordedRequest, CancellationToken>((request, _) => captured = request)
+                .Returns(ValueTask.CompletedTask);
+            client.DefaultRequestHeaders.Add("X-Api-Key", "secret");
+            var echoed = await client.GetStringAsync("/orders" + query);
+            await host.StopAsync();
+            echoed.Should().Be(query);
+            captured!.QueryString.Should().Be(expected);
+            captured.Headers.Should().NotContainKey("X-Api-Key");
+            captured.CorrelationId.Should().BeNull();
+        }
+    }
+
+    [TestCase("/replay/run")]
+    [TestCase("/REPLAY/run/")]
+    [TestCase("/account/login")]
+    public async Task BodyExclusions_KeepMetadataWithoutRecordingEitherBody(string path)
+    {
+        var (host, client, sink) = await CreateTestHost(options =>
+        {
+            options.Capture.IncludeResponse = true;
+            options.Capture.IncludeResponseBody = true;
+            options.Capture.BodyExcludePathPatterns.Add("/account/**");
+        }, context => context.Request.Body.CopyToAsync(context.Response.Body));
+        using (host)
+        using (client)
+        using (var body = new StringContent("sensitive"))
+        {
+            RecordedRequest? captured = null;
+            sink.Setup(s => s.WriteAsync(It.IsAny<RecordedRequest>(), It.IsAny<CancellationToken>()))
+                .Callback<RecordedRequest, CancellationToken>((request, _) => captured = request)
+                .Returns(ValueTask.CompletedTask);
+            using var response = await client.PostAsync(path, body);
+            var echoed = await response.Content.ReadAsStringAsync();
+            await host.StopAsync();
+            echoed.Should().Be("sensitive");
+            captured!.Body.Should().BeNull();
+            captured.Response!.StatusCode.Should().Be(200);
+            captured.Response.Body.Should().BeNull();
+        }
+    }
+
     [Test]
     public async Task Middleware_ShouldCaptureCorrelationId()
     {

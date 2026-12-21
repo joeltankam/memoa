@@ -80,7 +80,8 @@ internal sealed class MemoaMiddleware
         // Extract correlation ID
         string? correlationId = null;
         if (!string.IsNullOrEmpty(options.CorrelationIdHeader) &&
-            context.Request.Headers.TryGetValue(options.CorrelationIdHeader, out var correlationValues))
+            context.Request.Headers.TryGetValue(options.CorrelationIdHeader, out var correlationValues) &&
+            !GlobMatcher.IsMatchAny(options.CorrelationIdHeader, options.Capture.HeaderDenyList))
         {
             correlationId = correlationValues.FirstOrDefault();
             activity?.SetTag("memoa.correlation_id", correlationId);
@@ -88,10 +89,14 @@ internal sealed class MemoaMiddleware
 
         // Capture request body
         RecordedBody? requestBody = null;
-        if (options.Capture.IncludeBody && context.Request.ContentLength is long bodyLength && bodyLength > 0)
+        var hasBody = options.Capture.IncludeBody && context.Request.ContentLength is > 0;
+        var captureResponseBody = options.Capture.IncludeResponse && options.Capture.IncludeResponseBody;
+        var omitBodies = (hasBody || captureResponseBody) &&
+            GlobMatcher.IsMatchAny(requestPath, options.Capture.BodyExcludePathPatterns);
+        if (hasBody && !omitBodies)
         {
             context.Request.EnableBuffering();
-            requestBody = await CaptureRequestBodyAsync(context.Request, options.Capture, bodyLength).ConfigureAwait(false);
+            requestBody = await CaptureRequestBodyAsync(context.Request, options.Capture, context.Request.ContentLength.GetValueOrDefault()).ConfigureAwait(false);
         }
 
         // Capture headers
@@ -106,7 +111,7 @@ internal sealed class MemoaMiddleware
         Stream? originalBodyStream = null;
         var sw = Stopwatch.StartNew();
 
-        if (options.Capture.IncludeResponse && options.Capture.IncludeResponseBody)
+        if (captureResponseBody && !omitBodies)
         {
             originalBodyStream = context.Response.Body;
             responseCaptureStream = new ResponseCaptureStream(
@@ -164,7 +169,7 @@ internal sealed class MemoaMiddleware
             Host = context.Request.Host.Value ?? string.Empty,
             PathBase = context.Request.PathBase.Value,
             Path = requestPath,
-            QueryString = options.Capture.IncludeQueryString ? context.Request.QueryString.Value : null,
+            QueryString = CaptureQueryString(context.Request.QueryString.Value, options.Capture),
             Protocol = context.Request.Protocol,
             RouteValues = routeValues,
             Headers = headers,
@@ -220,6 +225,29 @@ internal sealed class MemoaMiddleware
             Base64Bytes = isBinary ? Convert.ToBase64String(buffer.WrittenSpan) : null,
             Truncated = bodyLength > limit
         };
+    }
+
+    private static string? CaptureQueryString(string? query, MemoaCaptureOptions options)
+    {
+        if (!options.IncludeQueryString) return null;
+        if (string.IsNullOrEmpty(query) || options.QueryParameterDenyList.Count == 0) return query;
+
+        // Only decode names for matching. Preserve the order, duplicate keys and
+        // original encoding of all retained parameters for replay.
+        var parts = query[1..].Split('&');
+        var kept = 0;
+        foreach (var part in parts)
+        {
+            var separator = part.IndexOf('=');
+            var name = System.Net.WebUtility.UrlDecode(separator < 0 ? part : part[..separator]);
+            if (!options.QueryParameterDenyList.Contains(name, StringComparer.OrdinalIgnoreCase))
+            {
+                parts[kept++] = part;
+            }
+        }
+
+        if (kept == parts.Length) return query;
+        return kept == 0 ? null : "?" + string.Join("&", parts, 0, kept);
     }
 
     private static Dictionary<string, string[]> CaptureHeaders(

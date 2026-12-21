@@ -141,6 +141,23 @@ Poll the status of a replay job.
 
 Returns `404 Not Found` if the job ID does not exist.
 
+## Recording hygiene
+
+If this application also runs capture middleware, exclude the replay routes
+from capture. The default body exclusions cover `/replay/run` and its trailing
+slash variant. A custom prefix needs matching exclusions. Listing recordings
+can also return sensitive content.
+
+```csharp
+options.Filters.PathExcludePatterns.Add("/replay");
+options.Filters.PathExcludePatterns.Add("/replay/**");
+```
+
+Keep sensitive headers in `HeaderDenyList`, including custom API key headers.
+`QueryParameterDenyList` omits all occurrences of a decoded name regardless of
+case, leaving retained values in their original order and encoding. These
+settings affect new recordings only. Review existing recordings before replay.
+
 ## Authorization
 
 The replay API supports two authentication mechanisms (can be combined):
