@@ -11,14 +11,7 @@ public sealed class StaticBearerTokenProvider : IReplayAuthenticationProvider
 
     public StaticBearerTokenProvider(string token)
     {
-#if NET8_0_OR_GREATER
         ArgumentException.ThrowIfNullOrWhiteSpace(token);
-#else
-        if (string.IsNullOrWhiteSpace(token))
-        {
-            throw new ArgumentException("A non-empty value is required.", nameof(token));
-        }
-#endif
         _token = token;
     }
 

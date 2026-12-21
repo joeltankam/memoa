@@ -11,22 +11,8 @@ public sealed class StaticHeaderProvider : IReplayAuthenticationProvider
 
     public StaticHeaderProvider(string headerName, string headerValue)
     {
-#if NET8_0_OR_GREATER
         ArgumentException.ThrowIfNullOrWhiteSpace(headerName);
-#else
-        if (string.IsNullOrWhiteSpace(headerName))
-        {
-            throw new ArgumentException("A non-empty value is required.", nameof(headerName));
-        }
-#endif
-#if NET8_0_OR_GREATER
         ArgumentException.ThrowIfNullOrWhiteSpace(headerValue);
-#else
-        if (string.IsNullOrWhiteSpace(headerValue))
-        {
-            throw new ArgumentException("A non-empty value is required.", nameof(headerValue));
-        }
-#endif
         _headerName = headerName;
         _headerValue = headerValue;
     }

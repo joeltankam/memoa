@@ -51,12 +51,7 @@ public sealed class FileSink : IRequestSink, IRequestSource
         var jsonOptions = _options.IndentJson ? WriteOptions : CompactWriteOptions;
         var json = JsonSerializer.SerializeToUtf8Bytes(request, jsonOptions);
 
-#if NET8_0_OR_GREATER
         await System.IO.File.WriteAllBytesAsync(fullPath, json, cancellationToken).ConfigureAwait(false);
-#else
-        using var fs = new FileStream(fullPath, FileMode.Create, FileAccess.Write, FileShare.None, 4096, useAsync: true);
-        await fs.WriteAsync(json, 0, json.Length, cancellationToken).ConfigureAwait(false);
-#endif
 
         _logger.LogDebug("Wrote captured request {RequestId} to {FilePath}", request.Id, fullPath);
     }
@@ -80,16 +75,7 @@ public sealed class FileSink : IRequestSink, IRequestSource
             RecordedRequest? request;
             try
             {
-#if NET8_0_OR_GREATER
                 var bytes = await System.IO.File.ReadAllBytesAsync(file, cancellationToken).ConfigureAwait(false);
-#else
-                byte[] bytes;
-                using (var fs = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, useAsync: true))
-                {
-                    bytes = new byte[fs.Length];
-                    await fs.ReadAsync(bytes, 0, bytes.Length, cancellationToken).ConfigureAwait(false);
-                }
-#endif
                 request = JsonSerializer.Deserialize<RecordedRequest>(bytes, ReadOptions);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)

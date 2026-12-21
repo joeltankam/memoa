@@ -1,4 +1,3 @@
-#if NET7_0_OR_GREATER
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -6,7 +5,6 @@ namespace Memoa.Replay.Api;
 
 /// <summary>
 /// Endpoint filter that validates the API key header on replay endpoints.
-/// Available on .NET 7.0 and later.
 /// </summary>
 internal sealed class MemoaApiKeyEndpointFilter : IEndpointFilter
 {
@@ -29,4 +27,3 @@ internal sealed class MemoaApiKeyEndpointFilter : IEndpointFilter
         return await next(context).ConfigureAwait(false);
     }
 }
-#endif

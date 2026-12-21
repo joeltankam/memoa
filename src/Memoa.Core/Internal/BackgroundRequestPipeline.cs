@@ -55,9 +55,7 @@ internal sealed class BackgroundRequestPipeline : IRequestPipeline, IHostedServi
         // offsets the enqueue increment for both DropOldest and DropWrite.
         _channel = Channel.CreateBounded<RecordedRequest>(channelOptions, dropped =>
         {
-#if NET7_0_OR_GREATER
             MemoaDiagnostics.ChannelQueueSize.Add(-1);
-#endif
             RecordDrop(dropped, "full");
         });
     }
@@ -66,9 +64,7 @@ internal sealed class BackgroundRequestPipeline : IRequestPipeline, IHostedServi
     {
         if (_channel.Writer.TryWrite(request))
         {
-#if NET7_0_OR_GREATER
             MemoaDiagnostics.ChannelQueueSize.Add(1);
-#endif
             return ValueTask.CompletedTask;
         }
 
@@ -102,9 +98,7 @@ internal sealed class BackgroundRequestPipeline : IRequestPipeline, IHostedServi
         try
         {
             await _channel.Writer.WriteAsync(request, deadline?.Token ?? cancellationToken).ConfigureAwait(false);
-#if NET7_0_OR_GREATER
             MemoaDiagnostics.ChannelQueueSize.Add(1);
-#endif
         }
         catch (OperationCanceledException) when (deadline?.IsCancellationRequested == true && !cancellationToken.IsCancellationRequested)
         {
@@ -155,11 +149,7 @@ internal sealed class BackgroundRequestPipeline : IRequestPipeline, IHostedServi
             _logger.LogWarning("Memoa background pipeline shutdown timed out after {Timeout}", _options.ShutdownTimeout);
         }
 
-#if NET8_0_OR_GREATER
         await _cts.CancelAsync().ConfigureAwait(false);
-#else
-        _cts.Cancel();
-#endif
     }
 
     private async Task ProcessAsync(int workerId, CancellationToken cancellationToken)
@@ -170,9 +160,7 @@ internal sealed class BackgroundRequestPipeline : IRequestPipeline, IHostedServi
         {
             await foreach (var request in _channel.Reader.ReadAllAsync(cancellationToken).ConfigureAwait(false))
             {
-#if NET7_0_OR_GREATER
                 MemoaDiagnostics.ChannelQueueSize.Add(-1);
-#endif
                 await WriteSinksAsync(request, cancellationToken).ConfigureAwait(false);
             }
         }

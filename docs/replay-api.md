@@ -202,8 +202,7 @@ builder.Services.AddMemoaReplay(options =>
 
 Requests without a valid API key receive `401 Unauthorized`.
 
-> **Note:** API key endpoint filter requires .NET 7.0 or later. On .NET 6.0, use authorization
-> policies instead.
+The API key filter applies to every replay endpoint on both supported frameworks.
 
 ## Replay Header
 

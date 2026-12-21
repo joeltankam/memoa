@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>$(MemoaAppTargetFramework)</TargetFramework>
+    <TargetFrameworks>$(MemoaLibraryTargetFrameworks)</TargetFrameworks>
     <OutputType>Exe</OutputType>
     <IsPackable>true</IsPackable>
     <IsPublishable>true</IsPublishable>

@@ -105,6 +105,6 @@ await foreach (var request in sink.ReadAsync(new RequestQuery { From = yesterday
 ## Performance Notes
 
 - File I/O is async on .NET 8+ (uses `File.WriteAllBytesAsync`)
-- On .NET 6, falls back to `FileStream` with async flag
+
 - Directories are created lazily on first write
 - For high-throughput scenarios, consider the Background pipeline mode

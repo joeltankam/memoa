@@ -34,7 +34,7 @@ In a second terminal at the repository root, send a request and preview its repl
 
 ```bash
 curl http://127.0.0.1:5080/hello
-dotnet run --project src/Memoa.Replay.Cli -- --source file --directory samples/Memoa.Sample.Local/captures --target http://127.0.0.1:5080 --take 1 --dry-run
+dotnet run -f net10.0 --project src/Memoa.Replay.Cli -- --source file --directory samples/Memoa.Sample.Local/captures --target http://127.0.0.1:5080 --take 1 --dry-run
 ```
 
 ```text
@@ -113,6 +113,9 @@ The report covers latency, throughput, test hardware and recovery from a stalled
 sink. The benchmark runs in process and excludes network and storage I/O.
 
 ## Development
+
+Libraries and the replay CLI target .NET 8 and .NET 10. Building from source
+requires the .NET 10 SDK. Install both ASP.NET Core runtimes to run the full suite.
 
 ```bash
 dotnet build -c Release
