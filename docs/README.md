@@ -17,6 +17,7 @@ and persists HTTP requests for review, debugging, and replay.
 - [Replay CLI](replay-cli.md) — Replaying captured requests against a target
 - [Replay API](replay-api.md) — REST API endpoints for in-app replay
 - [Observability](observability.md) — OpenTelemetry traces and metrics
+- [Kubernetes demo](../deploy/demo/README.md) — Run the sample with Prometheus and Grafana
 - [Benchmarks](benchmarks.md) — Reproduce the capture and storage outage measurements
 - [Architecture](architecture.md) — Internal design and extension points
 - [Custom Sinks](custom-sinks.md) — How to implement your own sink

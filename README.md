@@ -95,6 +95,8 @@ flowchart LR
 The default queue holds 1,024 captures and drops incoming records when full.
 Delivery is best effort. See [backpressure and shutdown](docs/pipeline.md)
 and [metrics and traces](docs/observability.md) for operational details.
+The [Kubernetes demo](deploy/demo/README.md) includes a Prometheus endpoint and
+an importable Grafana dashboard.
 
 | Component | Packages and guides |
 | --- | --- |

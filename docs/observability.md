@@ -85,7 +85,11 @@ Key metrics for monitoring Memoa health:
 3. **`memoa.sink.write.duration` p99** — Monitor for slow sinks affecting throughput
 4. **`memoa.channel.queue_size`** — Sustained high values indicate workers can't keep up
 
-## Grafana Dashboard Example
+## Grafana dashboard
+
+Import the [dashboard JSON](../deploy/demo/grafana.json) with a Prometheus
+data source. The [local Kubernetes example](../deploy/demo/README.md) exposes
+the following metrics through the sample application's optional exporter.
 
 ```promql
 # Capture rate
@@ -95,10 +99,10 @@ rate(memoa_requests_captured_total[5m])
 rate(memoa_requests_dropped_total[5m])
 
 # Sink write latency p99
-histogram_quantile(0.99, rate(memoa_sink_write_duration_bucket[5m]))
+histogram_quantile(0.99, sum by (le) (rate(memoa_sink_write_duration_milliseconds_bucket[5m])))
 
-# Channel saturation
-memoa_channel_queue_size / on() group_left memoa_pipeline_channel_capacity
+# Queued captures across workers
+sum(memoa_channel_queue_size)
 ```
 
 ## Exporter Compatibility
