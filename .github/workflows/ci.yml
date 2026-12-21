@@ -203,6 +203,11 @@ jobs:
       - name: Pack
         run: dotnet pack -c Release -o ./nupkgs
 
+      - name: Verify packaged replay CLI
+        run: |
+          unzip -q ./nupkgs/Memoa.Replay.Cli.*.nupkg -d "$RUNNER_TEMP/memoa-cli"
+          dotnet "$RUNNER_TEMP/memoa-cli/tools/net10.0/any/Memoa.Replay.Cli.dll" --help
+
       - name: Upload packages
         uses: actions/upload-artifact@v5
         with:

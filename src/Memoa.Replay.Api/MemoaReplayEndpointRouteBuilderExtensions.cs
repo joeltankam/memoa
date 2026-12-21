@@ -44,6 +44,11 @@ public static class MemoaReplayEndpointRouteBuilderExtensions
         group.MapGet("/jobs/{id:guid}", (Delegate)GetJobDelegate).WithName("MemoaReplay_GetJob");
         group.MapPost("/jobs/{id:guid}/cancel", (Delegate)CancelJobDelegate).WithName("MemoaReplay_CancelJob");
 #else
+        if (!string.IsNullOrEmpty(options.ApiKey))
+        {
+            throw new NotSupportedException("API key endpoint filters require .NET 7 or later. Configure an authorization policy on .NET 6.");
+        }
+
         var listBuilder = endpoints.MapGet($"{prefix}", (Delegate)ListRequestsAsync).WithName("MemoaReplay_ListRequests");
         var runBuilder = endpoints.MapPost($"{prefix}/run", (Delegate)RunReplayDelegate).WithName("MemoaReplay_RunReplay");
         var getJobBuilder = endpoints.MapGet($"{prefix}/jobs/{{id:guid}}", (Delegate)GetJobDelegate).WithName("MemoaReplay_GetJob");

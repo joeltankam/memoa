@@ -10,7 +10,8 @@
   </PropertyGroup>
 
   <PropertyGroup Label="Compilation">
-    <TargetFramework Condition="'$(TargetFramework)' == '' AND '$(TargetFrameworks)' == ''">net10.0</TargetFramework>
+    <!-- Libraries declare TargetFrameworks. Setting TargetFramework here would disable their outer builds. -->
+    <MemoaAppTargetFramework>net10.0</MemoaAppTargetFramework>
     <MemoaLibraryTargetFrameworks>net6.0;net8.0;net10.0</MemoaLibraryTargetFrameworks>
     <LangVersion>latest</LangVersion>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -29,6 +30,7 @@
   <PropertyGroup Label="Tests">
     <IsTestProject>false</IsTestProject>
     <IsTestProject Condition="$(MSBuildProjectName.EndsWith('Tests'))">true</IsTestProject>
+    <TargetFramework Condition="$(IsTestProject)">$(MemoaAppTargetFramework)</TargetFramework>
     <RunSettingsFilePath Condition="$(IsTestProject)">$(RepositoryRoot)\build\Config\Tests.runsettings</RunSettingsFilePath>
   </PropertyGroup>
 
