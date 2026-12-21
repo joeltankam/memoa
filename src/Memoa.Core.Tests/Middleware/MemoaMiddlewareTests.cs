@@ -518,6 +518,41 @@ internal class MemoaMiddlewareTests
         host.Dispose();
     }
 
+    [TestCase(0, 100)]
+    [TestCase(5, 5)]
+    [TestCase(81921, 100000)]
+    [TestCase(int.MaxValue, 100000)]
+    public async Task Capture_RespectsLimitAndRewindsForDownstream(int limit, int size)
+    {
+        var payload = new string('a', size);
+        string? downstream = null;
+        var (host, client, sink) = await CreateTestHost(options =>
+        {
+            options.Capture.IncludeBody = true;
+            options.Capture.MaxBodySizeBytes = limit;
+        }, async context =>
+        {
+            using var reader = new StreamReader(context.Request.Body, leaveOpen: true);
+            downstream = await reader.ReadToEndAsync();
+        });
+        using (host)
+        using (client)
+        using (var body = new StringContent(payload))
+        {
+            RecordedRequest? captured = null;
+            sink.Setup(s => s.WriteAsync(It.IsAny<RecordedRequest>(), It.IsAny<CancellationToken>()))
+                .Callback<RecordedRequest, CancellationToken>((request, _) => captured = request)
+                .Returns(ValueTask.CompletedTask);
+            using var response = await client.PostAsync("/orders", body);
+            response.EnsureSuccessStatusCode();
+            await host.StopAsync();
+            downstream.Should().Be(payload);
+            captured!.Body!.Text.Should().Be(payload[..Math.Min(limit, size)]);
+            captured.Body.Length.Should().Be(size);
+            captured.Body.Truncated.Should().Be(size > limit);
+        }
+    }
+
     [Test]
     public async Task Middleware_ShouldNotCaptureClientIp_WhenDisabled()
     {

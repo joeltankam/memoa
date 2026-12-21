@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Diagnostics;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Extensions;
@@ -87,10 +88,10 @@ internal sealed class MemoaMiddleware
 
         // Capture request body
         RecordedBody? requestBody = null;
-        if (options.Capture.IncludeBody && context.Request.ContentLength is > 0)
+        if (options.Capture.IncludeBody && context.Request.ContentLength is long bodyLength && bodyLength > 0)
         {
             context.Request.EnableBuffering();
-            requestBody = await CaptureRequestBodyAsync(context.Request, options.Capture).ConfigureAwait(false);
+            requestBody = await CaptureRequestBodyAsync(context.Request, options.Capture, bodyLength).ConfigureAwait(false);
         }
 
         // Capture headers
@@ -105,7 +106,7 @@ internal sealed class MemoaMiddleware
         Stream? originalBodyStream = null;
         var sw = Stopwatch.StartNew();
 
-        if (options.Capture.IncludeResponse)
+        if (options.Capture.IncludeResponse && options.Capture.IncludeResponseBody)
         {
             originalBodyStream = context.Response.Body;
             responseCaptureStream = new ResponseCaptureStream(
@@ -184,58 +185,40 @@ internal sealed class MemoaMiddleware
         }
     }
 
-    private static async Task<RecordedBody?> CaptureRequestBodyAsync(HttpRequest request, MemoaCaptureOptions options)
+    private static async Task<RecordedBody> CaptureRequestBodyAsync(HttpRequest request, MemoaCaptureOptions options, long bodyLength)
     {
         var classifier = new ContentTypeClassifier(options.BinaryContentTypePatterns);
         var contentType = request.ContentType;
         var isBinary = classifier.IsBinary(contentType);
 
+        // Content-Length is known. Grow in chunks for large declarations and never
+        // read beyond the capture limit just to determine whether truncation occurred.
+        var limit = (int)Math.Min(bodyLength, Math.Max(0, options.MaxBodySizeBytes));
+        var buffer = new ArrayBufferWriter<byte>();
         request.Body.Position = 0;
-        var maxSize = options.MaxBodySizeBytes;
-        var buffer = new byte[Math.Min(maxSize + 1, 81920)];
-        using var ms = new MemoryStream();
-        int bytesRead;
-        var totalRead = 0;
-
-        while ((bytesRead = await request.Body.ReadAsync(buffer).ConfigureAwait(false)) > 0)
+        try
         {
-            var toWrite = Math.Min(bytesRead, maxSize - totalRead);
-            if (toWrite > 0)
+            while (buffer.WrittenCount < limit)
             {
-                await ms.WriteAsync(buffer.AsMemory(0, toWrite)).ConfigureAwait(false);
-            }
-
-            totalRead += bytesRead;
-            if (totalRead > maxSize)
-            {
-                break;
+                var chunk = Math.Min(81920, limit - buffer.WrittenCount);
+                var memory = buffer.GetMemory(chunk)[..chunk];
+                var read = await request.Body.ReadAsync(memory, request.HttpContext.RequestAborted).ConfigureAwait(false);
+                if (read == 0) break;
+                buffer.Advance(read);
             }
         }
-
-        var truncated = totalRead > maxSize;
-        var data = ms.ToArray();
-        var bodyLength = request.ContentLength ?? totalRead;
-
-        // Reset position for downstream middleware
-        request.Body.Position = 0;
-
-        if (isBinary)
+        finally
         {
-            return new RecordedBody
-            {
-                ContentType = contentType,
-                Length = bodyLength,
-                Base64Bytes = Convert.ToBase64String(data),
-                Truncated = truncated
-            };
+            request.Body.Position = 0;
         }
 
         return new RecordedBody
         {
             ContentType = contentType,
             Length = bodyLength,
-            Text = System.Text.Encoding.UTF8.GetString(data),
-            Truncated = truncated
+            Text = isBinary ? null : System.Text.Encoding.UTF8.GetString(buffer.WrittenSpan),
+            Base64Bytes = isBinary ? Convert.ToBase64String(buffer.WrittenSpan) : null,
+            Truncated = bodyLength > limit
         };
     }
 
