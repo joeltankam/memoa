@@ -174,6 +174,65 @@ internal class FileSinkTests
     // ── ReadAsync ─────────────────────────────────────────────────────────────
 
     [Test]
+    public async Task CancelledReplacementLeavesOriginalRecordingIntact()
+    {
+        var original = CreateRequest();
+        await _sut.WriteAsync(original, CancellationToken.None);
+        var token = new CancellationToken(canceled: true);
+        var write = async () => await _sut.WriteAsync(original with { Path = "/changed" }, token);
+        await write.Should().ThrowAsync<OperationCanceledException>();
+
+        var records = new List<RecordedRequest>();
+        await foreach (var record in _sut.ReadAsync(new RequestQuery(), CancellationToken.None))
+            records.Add(record);
+
+        records.Should().ContainSingle().Which.Path.Should().Be(original.Path);
+        Directory.GetFiles(_tempDir, "*", SearchOption.AllDirectories).Should().HaveCount(1);
+    }
+
+    [Test]
+    public async Task FailedPublishCleansUpTemporaryFileAndAllowsRetry()
+    {
+        _options.FileNameFormat = "{id}.json";
+        var request = CreateRequest();
+        var destination = Path.Combine(_tempDir, $"{request.Id}.json");
+        Directory.CreateDirectory(destination);
+        var write = async () => await _sut.WriteAsync(request, CancellationToken.None);
+        await write.Should().ThrowAsync<Exception>().Where(e => e is IOException || e is UnauthorizedAccessException);
+        Directory.GetFiles(_tempDir).Should().BeEmpty();
+
+        Directory.Delete(destination);
+        await _sut.WriteAsync(request, CancellationToken.None);
+        Directory.GetFiles(_tempDir).Should().Equal(destination);
+    }
+
+    [Test]
+    public async Task ConcurrentRetriesPublishOnlyCompleteJson()
+    {
+        _options.FileNameFormat = "{id}.json";
+        var request = CreateRequest();
+        var paths = Enumerable.Range(0, 8).Select(i => "/" + new string((char)('a' + i), 32768 + i)).ToArray();
+        await Task.WhenAll(paths.Select(path =>
+            _sut.WriteAsync(request with { Path = path }, CancellationToken.None).AsTask()));
+
+        Directory.GetFiles(_tempDir).Should().HaveCount(1);
+        var records = new List<RecordedRequest>();
+        await foreach (var record in _sut.ReadAsync(new RequestQuery(), CancellationToken.None))
+            records.Add(record);
+        paths.Should().Contain(records.Single().Path);
+    }
+
+    [Test]
+    public async Task CannotPublishOutsideConfiguredRoot()
+    {
+        _options.OutputDirectory = Path.Combine(_tempDir, "captures");
+        _options.FileNameFormat = "../{id}.json";
+        var write = async () => await _sut.WriteAsync(CreateRequest(), CancellationToken.None);
+        await write.Should().ThrowAsync<InvalidOperationException>();
+        Directory.Exists(_tempDir).Should().BeFalse();
+    }
+
+    [Test]
     public async Task ReadAsync_ShouldReturnEmpty_WhenDirectoryDoesNotExist()
     {
         // Arrange — use a non-existent directory

@@ -38,19 +38,48 @@ public sealed class FileSink : IRequestSink, IRequestSource
 
     public async ValueTask WriteAsync(RecordedRequest request, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         var relativePath = FormatFileName(request);
-        var fullPath = Path.Combine(_options.OutputDirectory, relativePath);
-
-        var directory = Path.GetDirectoryName(fullPath);
-        if (directory is not null && !Directory.Exists(directory))
+        var root = Path.GetFullPath(_options.OutputDirectory);
+        var fullPath = Path.GetFullPath(relativePath, root);
+        var local = Path.GetRelativePath(root, fullPath);
+        if (Path.IsPathRooted(relativePath) || Path.IsPathRooted(local) ||
+            local is "." or ".." || local.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal))
         {
-            Directory.CreateDirectory(directory);
+            throw new InvalidOperationException("FileNameFormat must resolve inside the capture directory.");
         }
 
+        var directory = Path.GetDirectoryName(fullPath)!;
+        Directory.CreateDirectory(directory);
         var jsonOptions = _options.IndentJson ? WriteOptions : CompactWriteOptions;
-        var json = JsonSerializer.SerializeToUtf8Bytes(request, jsonOptions);
 
-        await System.IO.File.WriteAllBytesAsync(fullPath, json, cancellationToken).ConfigureAwait(false);
+        // Publish only closed files. A cancelled retry must not truncate an
+        // earlier recording, and readers must never discover a partial JSON file.
+        var temporary = Path.Combine(directory, $".memoa-{Guid.NewGuid():N}.tmp");
+        var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None,
+            bufferSize: 16384, FileOptions.Asynchronous);
+        try
+        {
+            await using (stream.ConfigureAwait(false))
+            {
+                await JsonSerializer.SerializeAsync(stream, request, jsonOptions, cancellationToken).ConfigureAwait(false);
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
+            System.IO.File.Move(temporary, fullPath, overwrite: true);
+        }
+        catch
+        {
+            try
+            {
+                System.IO.File.Delete(temporary);
+            }
+            catch (Exception cleanupError) when (cleanupError is IOException or UnauthorizedAccessException)
+            {
+                _logger.LogWarning(cleanupError, "Could not remove temporary recording {TemporaryPath}", temporary);
+            }
+            throw;
+        }
 
         _logger.LogDebug("Wrote captured request {RequestId} to {FilePath}", request.Id, fullPath);
     }
@@ -67,7 +96,12 @@ public sealed class FileSink : IRequestSink, IRequestSource
             yield break;
         }
 
-        var files = Directory.EnumerateFiles(rootDir, "*.json", SearchOption.AllDirectories);
+        var files = Directory.EnumerateFiles(rootDir, "*.json", new EnumerationOptions
+        {
+            RecurseSubdirectories = true,
+            AttributesToSkip = FileAttributes.ReparsePoint,
+            IgnoreInaccessible = false
+        });
 
         foreach (var file in files)
         {
@@ -76,8 +110,13 @@ public sealed class FileSink : IRequestSink, IRequestSource
             RecordedRequest? request;
             try
             {
-                var bytes = await System.IO.File.ReadAllBytesAsync(file, cancellationToken).ConfigureAwait(false);
-                request = JsonSerializer.Deserialize<RecordedRequest>(bytes, ReadOptions);
+                var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete,
+                    bufferSize: 16384, FileOptions.Asynchronous | FileOptions.SequentialScan);
+                await using (stream.ConfigureAwait(false))
+                {
+                    request = await JsonSerializer.DeserializeAsync<RecordedRequest>(
+                        stream, ReadOptions, cancellationToken).ConfigureAwait(false);
+                }
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {

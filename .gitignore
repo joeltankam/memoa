@@ -480,3 +480,10 @@ fabric.properties
 
 # Android studio 3.1+ serialized cache file
 .idea/caches/build_file_checksums.ser
+
+# Local Memoa recordings may contain sensitive traffic.
+**/memoa-requests/
+samples/Memoa.Sample.Local/captures/
+samples/Memoa.Sample.Replay/captured-requests/
+traffic.db
+traffic.db-*
