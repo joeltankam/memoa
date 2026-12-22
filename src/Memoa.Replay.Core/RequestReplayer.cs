@@ -17,6 +17,12 @@ public sealed class RequestReplayer : IDisposable
     /// </summary>
     public const string ReplayHeader = "X-Memoa-Replay";
 
+    private static readonly HashSet<string> ExcludedHeaders = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ReplayHeader, "Host", "Authorization", "Proxy-Authorization", "Cookie", "X-Api-Key",
+        "Connection", "Keep-Alive", "Proxy-Connection", "TE", "Trailer", "Transfer-Encoding", "Upgrade"
+    };
+
     private readonly HttpClient _httpClient;
     private readonly ReplayOptions _options;
     private readonly ILogger<RequestReplayer> _logger;
@@ -148,17 +154,32 @@ public sealed class RequestReplayer : IDisposable
 
     private async Task<ReplayOutcome> ReplaySingleAsync(RecordedRequest request, CancellationToken cancellationToken)
     {
-        if (_options.DryRun)
-        {
-            _logger.LogInformation("[DRY-RUN] {Method} {Path}", request.Method, request.Path);
-            return new ReplayOutcome(request, true, null, null);
-        }
-
         try
         {
+            if (request.Body?.Truncated == true)
+                return new ReplayOutcome(request, false, null, "Refusing to replay a truncated request body.");
+
+            if (_options.CompareStatus && request.Response is null)
+                return new ReplayOutcome(request, false, null, "Missing recorded response status.");
+
             using var message = BuildHttpRequestMessage(request);
+            if (_options.DryRun)
+            {
+                _logger.LogInformation("[DRY-RUN] {Method} {Path}", request.Method, request.Path);
+                return new ReplayOutcome(request, true, null, null);
+            }
+
+
             await ApplyAuthenticationAsync(message, cancellationToken).ConfigureAwait(false);
-            using var response = await _httpClient.SendAsync(message, cancellationToken).ConfigureAwait(false);
+            using var response = await _httpClient.SendAsync(
+                message, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
+
+            if (_options.CompareStatus && request.Response is { StatusCode: var expected } &&
+                expected != (int)response.StatusCode)
+            {
+                return new ReplayOutcome(request, false, (int)response.StatusCode,
+                    $"Expected HTTP {expected}, received HTTP {(int)response.StatusCode}.");
+            }
 
             _logger.LogDebug("Replayed {Method} {Path} → {StatusCode}", request.Method, request.Path, (int)response.StatusCode);
             return new ReplayOutcome(request, true, (int)response.StatusCode, null);
@@ -170,7 +191,7 @@ public sealed class RequestReplayer : IDisposable
         }
     }
 
-    private static HttpRequestMessage BuildHttpRequestMessage(RecordedRequest request)
+    private HttpRequestMessage BuildHttpRequestMessage(RecordedRequest request)
     {
         var method = new HttpMethod(request.Method);
         var uri = $"{request.Path}{request.QueryString ?? ""}";
@@ -185,12 +206,17 @@ public sealed class RequestReplayer : IDisposable
 
         if (request.Headers is not null)
         {
+            var connectionHeaders = request.Headers
+                .Where(h => h.Key.Equals("Connection", StringComparison.OrdinalIgnoreCase))
+                .SelectMany(h => h.Value)
+                .SelectMany(value => value.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
             foreach (var (key, values) in request.Headers)
             {
                 if (key.StartsWith("Content-", StringComparison.OrdinalIgnoreCase) ||
-                    key.Equals("Host", StringComparison.OrdinalIgnoreCase) ||
-                    key.Equals(ReplayHeader, StringComparison.OrdinalIgnoreCase) ||
-                    key.Equals("Transfer-Encoding", StringComparison.OrdinalIgnoreCase))
+                    ExcludedHeaders.Contains(key) || connectionHeaders.Contains(key) ||
+                    key.Equals(_options.Authentication?.HeaderName, StringComparison.OrdinalIgnoreCase))
                 {
                     continue;
                 }

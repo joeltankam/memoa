@@ -40,6 +40,11 @@ public sealed class ReplayRunRequest
     public bool DeduplicateById { get; set; }
 
     /// <summary>
+    /// Require a recorded response and count different HTTP status codes as failures.
+    /// </summary>
+    public bool CompareStatus { get; set; }
+
+    /// <summary>
     /// Timeline mode override. When <c>null</c>, uses the server default.
     /// </summary>
     public TimelineMode? TimelineMode { get; set; }

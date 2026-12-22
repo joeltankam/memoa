@@ -42,6 +42,7 @@ Replace `preview` with `run` and add `--target` to send requests.
 | `--path '/orders/**'` | Match a [path glob](filtering.md). Quote it to prevent shell expansion. |
 | `--take 50` | Stop after the first 50 matches in source order. Zero sends nothing. |
 | `--deduplicate` | Keep the first occurrence of each request ID within the selection. |
+| `--compare-status` | Require a recorded response. For live replay, fail on any difference from its HTTP status code. |
 
 The engine buffers the selection and sorts by capture time. Use `--take` to
 limit memory. Deduplication resets between invocations. It can reduce duplicate
@@ -57,7 +58,9 @@ memoa-replay run sqlite --database ./traffic.db \
 
 Supply an HTTP or HTTPS origin without a path. Requests carry
 `X-Memoa-Replay: true`. The client does not follow redirects or maintain
-a cookie jar. Recorded headers can contain credentials. Review your
+a cookie jar. Replay strips recorded Authorization, Proxy-Authorization, Cookie,
+X-Api-Key, the configured target authentication header and connection-specific
+headers. Other custom headers may still contain credentials. Review your
 [capture policy](configuration.md) before sending any traffic.
 
 - `--timeline none` is the default. `--parallelism` bounds workers and
@@ -74,12 +77,31 @@ in command history or shared logs.
 | Custom header | `--auth-header 'Name:Value'` |
 | OAuth client credentials | `--auth-oauth-endpoint`, `--auth-oauth-client-id`, `--auth-oauth-client-secret`, optional `--auth-oauth-scope` |
 
+## Compare deployments
+
+Set `options.Capture.IncludeResponse = true` when recording. Status
+comparison needs response metadata only. Start with a preview to identify
+missing responses before sending traffic.
+
+```bash
+memoa-replay preview file -d ./captures --methods GET --compare-status --take 20
+memoa-replay run file -d ./captures --methods GET --compare-status --take 20 --target https://staging.example.com
+```
+
+With `--compare-status`, a recorded 404 replayed as 404 passes, while a
+recorded 201 replayed as 200 fails. Missing response metadata fails that
+record without sending it. Other records continue. The comparison ignores
+response bodies and elapsed time.
+
 ## Interpret results
 
-Preview output omits query strings. Live output reports each HTTP status.
-A response, including a 4xx or 5xx, counts as a completed exchange. Transport
-errors count as failures. Exit code 0 means no transport failures. Invalid
-commands and failed runs return a nonzero exit code.
+Preview validates each request without authenticating or contacting a target.
+It omits query strings. Both commands reject invalid destinations and truncated
+request bodies. An intentionally omitted body is still replayed as empty.
+
+By default, any received HTTP status counts as a completed exchange. Validation
+errors, transport errors and requested comparisons that fail yield a nonzero
+exit code. Review per-record failures before repeating a run.
 
 ## Migration
 

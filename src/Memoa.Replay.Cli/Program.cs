@@ -51,6 +51,12 @@ public static class Program
         command.Add(methods);
         command.Add(path);
         command.Add(deduplicate);
+        var compareStatus = new Option<bool>("--compare-status")
+        {
+            Description = send ? "Fail on missing or mismatched recorded status codes."
+                               : "Check every selection has a recorded response status."
+        };
+        command.Add(compareStatus);
 
         var destination = send ? new DestinationOptions(command) : null;
         command.SetAction(async (ParseResult parse, CancellationToken token) =>
@@ -71,6 +77,7 @@ public static class Program
                 var options = destination?.Parse(parse) ?? new ReplayOptions { DryRun = true };
                 options.MaxRequests = query.Take;
                 options.DeduplicateById = parse.GetValue(deduplicate);
+                options.CompareStatus = parse.GetValue(compareStatus);
                 using var lifetime = provider as IDisposable;
                 var source = provider.CreateSource(parse);
                 using var disposable = source as IDisposable;

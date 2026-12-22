@@ -88,10 +88,15 @@ configured, only `dryRun: true` is allowed. Live replay is the default when
 | `deduplicateById` | Keep the first occurrence of each request ID within the selection. Defaults to false. |
 | `timelineMode` | `0` for concurrent dispatch or `1` for relative, sequential timing. Defaults to the server's `DefaultTimelineMode`, initially `0`. |
 | `parallelism` | Positive worker count, default 1, capped at `MaxParallelism` (default 10). Use 1 for relative timing. |
-| `dryRun` | Log methods and paths without sending replay requests. |
+| `dryRun` | Validate requests and log methods and paths without sending traffic. |
+| `compareStatus` | Require a recorded status code. Count differing live status codes as failures. Defaults to false. |
+
+For a status comparison, capture response metadata with `IncludeResponse`
+enabled. Submit `{"methods":["GET"],"take":20,"compareStatus":true}` to
+compare against the configured server. Missing response metadata and truncated
+request bodies fail validation before dispatch. Other records continue.
 
 Jobs are local to the process. Poll the same instance that accepted the job.
 A job moves from `Running` to `Completed`, `Cancelled` or `Failed`.
-Completed jobs can contain transport failures. HTTP error responses count as
-completed exchanges. The most recent 100 finished jobs are retained by default.
+Completed jobs can contain transport failures. By default HTTP error responses count as completed exchanges. The most recent 100 finished jobs are retained by default.
 Restarting the process loses job history. See [operations](operations.md).

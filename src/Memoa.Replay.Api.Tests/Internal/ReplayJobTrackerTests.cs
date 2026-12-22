@@ -215,6 +215,18 @@ internal class ReplayJobTrackerTests
     }
 
     [Test]
+    public async Task CompareStatusIncludesMismatchesInJobFailures()
+    {
+        var request = CreateRecordedRequest() with { Response = new() { StatusCode = 404, ElapsedMs = 5 } };
+        var (tracker, handler) = CreateTracker(requests: [request]);
+        var job = tracker.StartJob(new ReplayRunRequest { CompareStatus = true });
+        await WaitForJobAsync(tracker, job.JobId);
+
+        tracker.GetJob(job.JobId)!.Result!.Failed.Should().Be(1);
+        handler.CapturedRequests.Should().HaveCount(1);
+    }
+
+    [Test]
     public async Task ExecuteJob_UsesServerOriginAndCredentials()
     {
         // Arrange

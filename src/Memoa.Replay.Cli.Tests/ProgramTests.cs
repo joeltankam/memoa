@@ -53,6 +53,10 @@ internal class ProgramTests
             var (code, output) = await InvokeAsync(["preview", "sqlite", "--database", path, "--methods", "GET", "POST"]);
             code.Should().Be(0);
             output.Should().Contain("[PREVIEW] POST /hello");
+
+            var (strictCode, strictOutput) = await InvokeAsync(["preview", "sqlite", "--database", path, "--compare-status"]);
+            strictCode.Should().Be(1);
+            strictOutput.Should().Contain("1 failed");
         }
         finally
         {

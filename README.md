@@ -17,7 +17,7 @@ compare behavior across deployments, or replay a sequence of calls in staging.
 
 - **Choose what to keep.** Filter by path and method, sample traffic, and set body size limits.
 - **Control overload.** Write inline or use a bounded queue with configurable wait and drop policies.
-- **Replay on your terms.** Preview requests, preserve relative timing, or run requests concurrently.
+- **Replay on your terms.** Preview requests, preserve relative timing, and [compare HTTP statuses](docs/replay-cli.md#compare-deployments) across deployments.
 - **Measure delivery.** Track queue depth, drops and sink latency with OpenTelemetry.
 
 Upgrading an existing app? Check the [migration guide](docs/migration.md) for CLI, replay API and capture changes.

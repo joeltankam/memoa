@@ -16,6 +16,11 @@ public sealed class ReplayOptions
     public bool DeduplicateById { get; set; }
 
     /// <summary>
+    /// Require a recorded response and count different HTTP status codes as failures.
+    /// </summary>
+    public bool CompareStatus { get; set; }
+
+    /// <summary>
     /// The timeline mode controlling inter-request timing.
     /// Default: <see cref="TimelineMode.None"/>.
     /// </summary>

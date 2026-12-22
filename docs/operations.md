@@ -47,7 +47,9 @@ Track [metrics and traces](observability.md) in the application or try the
    outbound access restricted to test services. Disable real payments,
    notifications and downstream writes. Exclude replay traffic from capture.
 3. Start with a low request count and one worker. Check response statuses at
-   the target. An HTTP 500 is still a completed exchange in Memoa's counters.
+   the target. Use
+   [status comparison](replay-cli.md#compare-deployments) to flag changed
+   responses. By default an HTTP 500 counts as a completed exchange.
 4. Where writes are intentional, use target-side idempotency. Selection-level
    deduplication does not cover separate jobs. Cancellation cannot undo
    requests that have already reached the destination.

@@ -84,6 +84,7 @@ internal sealed class ReplayJobTracker
                 Mode = timelineMode,
                 MaxRequests = request.Take,
                 DeduplicateById = request.DeduplicateById,
+                CompareStatus = request.CompareStatus,
                 Parallelism = parallelism,
                 DryRun = request.DryRun,
                 TargetBaseUrl = targetBaseUrl,

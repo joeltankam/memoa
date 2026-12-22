@@ -284,6 +284,82 @@ internal class RequestReplayerTests
     }
 
     [Test]
+    public async Task TargetCredentialsReplaceRecordedCustomAuthAndConnectionHeadersAreOmitted()
+    {
+        var request = CreateRequest(headers: new Dictionary<string, string[]>
+        {
+            ["X-Tenant-Key"] = ["captured-secret"],
+            ["connection"] = ["keep-alive, X-Transient", "Other"],
+            ["X-Transient"] = ["internal"],
+            ["other"] = ["private"]
+        });
+        var handler = new FakeHttpMessageHandler();
+        using var sut = CreateReplayer(handler, new ReplayOptions
+        {
+            Authentication = new() { HeaderName = "x-tenant-key", HeaderValue = "staging" }
+        });
+        await sut.ReplayAsync(ToAsyncEnumerable([request]), null, CancellationToken.None);
+
+        var headers = handler.CapturedRequests.Single().Headers;
+        headers.GetValues("X-Tenant-Key").Should().Equal("staging");
+        headers.Contains("X-Transient").Should().BeFalse();
+        headers.Contains("Other").Should().BeFalse();
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task RejectsTruncatedBodiesAndInvalidPathsInPreviewAndRun(bool dryRun)
+    {
+        var handler = new FakeHttpMessageHandler();
+        using var sut = CreateReplayer(handler, new ReplayOptions
+        {
+            DryRun = dryRun,
+            Authentication = new() { ConfigureRequest = _ => Assert.Fail("Unexpected auth callback") }
+        });
+        var partial = CreateRequest("POST", body: new RecordedBody
+        {
+            Text = "part", ContentType = "text/plain", Length = 9, Truncated = true
+        });
+        var outcomes = new List<ReplayOutcome>();
+        var result = await sut.ReplayAsync(ToAsyncEnumerable([partial, CreateRequest(path: "//other.invalid")]),
+            outcomes.Add, CancellationToken.None);
+
+        result.Failed.Should().Be(2);
+        outcomes.Should().Contain(o => o.Error!.Contains("truncated"));
+        outcomes.Should().Contain(o => o.Error!.Contains("configured target"));
+        handler.CapturedRequests.Should().BeEmpty();
+    }
+
+    [TestCase(200, 200, true)]
+    [TestCase(404, 404, true)]
+    [TestCase(201, 200, false)]
+    [TestCase(200, 500, false)]
+    public async Task CompareStatusReportsExactMatchesAndActualResponse(int expected, int actual, bool success)
+    {
+        var handler = new FakeHttpMessageHandler((HttpStatusCode)actual);
+        using var sut = CreateReplayer(handler, new ReplayOptions { CompareStatus = true });
+        var request = CreateRequest() with { Response = new() { StatusCode = expected, ElapsedMs = 1 } };
+        var outcomes = new List<ReplayOutcome>();
+        var result = await sut.ReplayAsync(ToAsyncEnumerable([request]), outcomes.Add, CancellationToken.None);
+
+        result.Succeeded.Should().Be(success ? 1 : 0);
+        result.Failed.Should().Be(success ? 0 : 1);
+        outcomes.Single().StatusCode.Should().Be(actual);
+        if (!success) outcomes.Single().Error.Should().Contain($"Expected HTTP {expected}, received HTTP {actual}");
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task CompareStatusRejectsMissingResponseWithoutSending(bool dryRun)
+    {
+        var handler = new FakeHttpMessageHandler();
+        using var sut = CreateReplayer(handler, new ReplayOptions { CompareStatus = true, DryRun = dryRun });
+        var result = await sut.ReplayAsync(ToAsyncEnumerable([CreateRequest()]), null, CancellationToken.None);
+        result.Failed.Should().Be(1);
+        handler.CapturedRequests.Should().BeEmpty();
+    }
+
+    [Test]
     public async Task ReplayAsync_ShouldForwardCustomHeaders()
     {
         // Arrange
@@ -313,6 +389,12 @@ internal class RequestReplayerTests
     // so we test only the request-header-level blocks here.
     [TestCase("Host")]
     [TestCase("Transfer-Encoding")]
+    [TestCase("Authorization")]
+    [TestCase("pRoXy-AuThOrIzAtIoN")]
+    [TestCase("cookie")]
+    [TestCase("X-Api-Key")]
+    [TestCase("Connection")]
+    [TestCase("Upgrade")]
     public async Task ReplayAsync_ShouldNotForwardBlockedHeader(string blockedHeader)
     {
         // Arrange
