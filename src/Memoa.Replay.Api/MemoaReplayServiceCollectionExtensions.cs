@@ -1,5 +1,6 @@
 using Memoa.Replay.Api.Internal;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Memoa.Replay.Api;
@@ -22,6 +23,11 @@ public static class MemoaReplayServiceCollectionExtensions
         var options = new MemoaReplayApiOptions();
         configure?.Invoke(options);
 
+        services.TryAddSingleton<IRequestSource>(sp =>
+            sp.GetServices<IRequestSink>().OfType<IRequestSource>().ToArray() is [var source]
+                ? source
+                : throw new InvalidOperationException(
+                    "Register an IRequestSource explicitly when there is no readable sink or more than one."));
         services.AddSingleton(options);
         services.AddSingleton<ReplayJobTracker>();
         services.AddHttpClient("MemoaReplay")
@@ -40,14 +46,6 @@ public static class MemoaReplayServiceCollectionExtensions
         this IServiceCollection services,
         IConfiguration configuration)
     {
-        var options = new MemoaReplayApiOptions();
-        configuration.Bind(options);
-
-        services.AddSingleton(options);
-        services.AddSingleton<ReplayJobTracker>();
-        services.AddHttpClient("MemoaReplay")
-            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
-
-        return services;
+        return services.AddMemoaReplay(options => configuration.Bind(options));
     }
 }

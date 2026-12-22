@@ -1,11 +1,12 @@
 using Memoa.Replay;
-using Memoa.Replay.Authentication;
+using System.Text.Json.Serialization;
 
 namespace Memoa.Replay.Api;
 
 /// <summary>
 /// Request body for <c>POST /replay/run</c> to trigger a replay session.
 /// </summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed class ReplayRunRequest
 {
     /// <summary>
@@ -49,50 +50,7 @@ public sealed class ReplayRunRequest
     public int? Parallelism { get; set; }
 
     /// <summary>
-    /// Target base URL override. When <c>null</c>, uses the server default.
-    /// </summary>
-    public string? TargetBaseUrl { get; set; }
-
-    /// <summary>
     /// When <c>true</c>, requests are logged but not sent.
     /// </summary>
     public bool DryRun { get; set; }
-
-    /// <summary>
-    /// Bearer token for target authentication. Overrides the server default.
-    /// Deprecated: use <see cref="Authentication"/> instead.
-    /// </summary>
-    public string? AuthBearerToken { get; set; }
-
-    /// <summary>
-    /// Authentication configuration for this replay session.
-    /// Overrides the server default when set.
-    /// </summary>
-    public ReplayRunRequestAuthentication? Authentication { get; set; }
-}
-
-/// <summary>
-/// Authentication options for a replay run request.
-/// </summary>
-public sealed class ReplayRunRequestAuthentication
-{
-    /// <summary>
-    /// Bearer token to use for authentication.
-    /// </summary>
-    public string? BearerToken { get; set; }
-
-    /// <summary>
-    /// Custom header name for authentication (e.g., "X-Api-Key").
-    /// </summary>
-    public string? HeaderName { get; set; }
-
-    /// <summary>
-    /// Custom header value for authentication.
-    /// </summary>
-    public string? HeaderValue { get; set; }
-
-    /// <summary>
-    /// OAuth client credentials for dynamic token acquisition.
-    /// </summary>
-    public OAuthClientCredentialsOptions? OAuthClientCredentials { get; set; }
 }

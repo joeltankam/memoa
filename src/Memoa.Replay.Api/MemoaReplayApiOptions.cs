@@ -38,7 +38,7 @@ public sealed class MemoaReplayApiOptions
 
     /// <summary>
     /// The base URL to replay requests against.
-    /// When <c>null</c>, requests are replayed against the current application.
+    /// Only dry runs are allowed when no HTTP(S) origin is configured.
     /// </summary>
     public string? TargetBaseUrl { get; set; }
 
@@ -56,7 +56,10 @@ public sealed class MemoaReplayApiOptions
 
     /// <summary>
     /// Default authentication configuration for the replay target.
-    /// Applied to all replay jobs unless overridden by the request.
+    /// Only the server can supply credentials.
     /// </summary>
     public ReplayAuthentication? TargetAuthentication { get; set; }
+
+    /// <summary>Maximum number of finished jobs kept in memory per instance.</summary>
+    public int CompletedJobLimit { get; set; } = 100;
 }

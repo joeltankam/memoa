@@ -13,7 +13,7 @@ public sealed class ReplayJobInfo
     public required Guid JobId { get; init; }
 
     /// <summary>
-    /// Current status of the job: Running, Completed, or Failed.
+    /// Current status of the job: Running, Completed, Cancelled, or Failed.
     /// </summary>
     public required string Status { get; init; }
 

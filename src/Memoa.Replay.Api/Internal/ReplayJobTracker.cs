@@ -1,6 +1,5 @@
 using System.Collections.Concurrent;
 using Memoa.Replay;
-using Memoa.Replay.Authentication;
 using Microsoft.Extensions.Logging;
 
 namespace Memoa.Replay.Api.Internal;
@@ -8,6 +7,7 @@ namespace Memoa.Replay.Api.Internal;
 internal sealed class ReplayJobTracker
 {
     private readonly ConcurrentDictionary<Guid, ReplayJobState> _jobs = new();
+    private readonly Queue<Guid> _completed = new();
     private readonly IHttpClientFactory _httpClientFactory;
     private readonly IRequestSource _requestSource;
     private readonly MemoaReplayApiOptions _options;
@@ -29,46 +29,20 @@ internal sealed class ReplayJobTracker
 
     public ReplayJobInfo StartJob(ReplayRunRequest request)
     {
-        var jobId = Guid.NewGuid();
-        var startedAt = DateTimeOffset.UtcNow;
-        var cts = new CancellationTokenSource();
-
-        var state = new ReplayJobState
+        var initial = new ReplayJobInfo
         {
-            JobId = jobId,
+            JobId = Guid.NewGuid(),
             Status = "Running",
-            StartedAtUtc = startedAt,
-            CancellationSource = cts
+            StartedAtUtc = DateTimeOffset.UtcNow
         };
-
-        _jobs[jobId] = state;
-
-        _ = Task.Run(() => ExecuteJobAsync(jobId, request, cts.Token));
-
-        return new ReplayJobInfo
-        {
-            JobId = jobId,
-            Status = state.Status,
-            StartedAtUtc = startedAt
-        };
+        var state = new ReplayJobState(initial);
+        _jobs[initial.JobId] = state;
+        _ = Task.Run(() => ExecuteJobAsync(state, request));
+        return initial;
     }
 
-    public ReplayJobInfo? GetJob(Guid jobId)
-    {
-        if (!_jobs.TryGetValue(jobId, out var state))
-        {
-            return null;
-        }
-
-        return new ReplayJobInfo
-        {
-            JobId = state.JobId,
-            Status = state.Status,
-            StartedAtUtc = state.StartedAtUtc,
-            CompletedAtUtc = state.CompletedAtUtc,
-            Result = state.Result
-        };
-    }
+    public ReplayJobInfo? GetJob(Guid jobId) =>
+        _jobs.TryGetValue(jobId, out var state) ? state.Snapshot : null;
 
     public bool CancelJob(Guid jobId)
     {
@@ -77,20 +51,25 @@ internal sealed class ReplayJobTracker
             return false;
         }
 
-        if (state.Status != "Running")
+        lock (state)
         {
-            return false;
-        }
+            if (state.Snapshot.Status != "Running" || state.CancellationSource.IsCancellationRequested)
+            {
+                return false;
+            }
 
-        state.CancellationSource.Cancel();
-        return true;
+            state.CancellationSource.Cancel();
+            return true;
+        }
     }
 
-    private async Task ExecuteJobAsync(Guid jobId, ReplayRunRequest request, CancellationToken cancellationToken)
+    private async Task ExecuteJobAsync(ReplayJobState state, ReplayRunRequest request)
     {
+        var jobId = state.Snapshot.JobId;
+        var cancellationToken = state.CancellationSource.Token;
         try
         {
-            var targetBaseUrl = request.TargetBaseUrl ?? _options.TargetBaseUrl;
+            var targetBaseUrl = _options.TargetBaseUrl;
             using var httpClient = _httpClientFactory.CreateClient("MemoaReplay");
             if (!string.IsNullOrEmpty(targetBaseUrl))
             {
@@ -108,7 +87,7 @@ internal sealed class ReplayJobTracker
                 Parallelism = parallelism,
                 DryRun = request.DryRun,
                 TargetBaseUrl = targetBaseUrl,
-                Authentication = BuildAuthentication(request)
+                Authentication = _options.TargetAuthentication
             };
 
             var replayerLogger = _loggerFactory.CreateLogger<RequestReplayer>();
@@ -128,92 +107,51 @@ internal sealed class ReplayJobTracker
                 onOutcome: null,
                 cancellationToken).ConfigureAwait(false);
 
-            if (_jobs.TryGetValue(jobId, out var state))
-            {
-                state.Status = "Completed";
-                state.CompletedAtUtc = DateTimeOffset.UtcNow;
-                state.Result = result;
-            }
-
+            Finish(state, "Completed", result);
             _logger.LogInformation("Replay job {JobId} completed: {Total} total, {Succeeded} succeeded, {Failed} failed",
                 jobId, result.Total, result.Succeeded, result.Failed);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
+            Finish(state, "Cancelled");
             _logger.LogInformation("Replay job {JobId} was cancelled", jobId);
-
-            if (_jobs.TryGetValue(jobId, out var state))
-            {
-                state.Status = "Cancelled";
-                state.CompletedAtUtc = DateTimeOffset.UtcNow;
-            }
         }
         catch (Exception ex)
         {
+            Finish(state, "Failed");
             _logger.LogError(ex, "Replay job {JobId} failed", jobId);
+        }
+    }
 
-            if (_jobs.TryGetValue(jobId, out var state))
+    private void Finish(ReplayJobState state, string status, ReplayResult? result = null)
+    {
+        var initial = state.Snapshot;
+        lock (state)
+        {
+            var final = new ReplayJobInfo
             {
-                state.Status = "Failed";
-                state.CompletedAtUtc = DateTimeOffset.UtcNow;
-                state.Result = new ReplayResult(0, 0, 0);
+                JobId = initial.JobId,
+                StartedAtUtc = initial.StartedAtUtc,
+                CompletedAtUtc = DateTimeOffset.UtcNow,
+                Status = status,
+                Result = result
+            };
+            state.CancellationSource.Dispose();
+            lock (_completed)
+            {
+                _completed.Enqueue(initial.JobId);
+                while (_completed.Count > _options.CompletedJobLimit)
+                {
+                    _jobs.TryRemove(_completed.Dequeue(), out _);
+                }
+                state.Snapshot = final;
             }
         }
     }
 
-    private ReplayAuthentication? BuildAuthentication(ReplayRunRequest request)
+    private sealed class ReplayJobState(ReplayJobInfo initial)
     {
-        // New Authentication object takes precedence
-        if (request.Authentication is not null)
-        {
-            var auth = request.Authentication;
-            var result = new ReplayAuthentication();
-
-            if (auth.OAuthClientCredentials is not null)
-            {
-                result.OAuthClientCredentials = auth.OAuthClientCredentials;
-            }
-            else if (!string.IsNullOrEmpty(auth.BearerToken))
-            {
-                result.BearerToken = auth.BearerToken;
-            }
-            else if (!string.IsNullOrEmpty(auth.HeaderName) && !string.IsNullOrEmpty(auth.HeaderValue))
-            {
-                result.HeaderName = auth.HeaderName;
-                result.HeaderValue = auth.HeaderValue;
-            }
-
-            return result;
-        }
-
-        // Legacy: AuthBearerToken shorthand (backward compat)
-        if (!string.IsNullOrEmpty(request.AuthBearerToken))
-        {
-            return new ReplayAuthentication { BearerToken = request.AuthBearerToken };
-        }
-
-        // Server credentials belong only to the configured origin. An override
-        // without an explicit credential must never inherit them across origins.
-        if (request.TargetBaseUrl is not null &&
-            (!Uri.TryCreate(_options.TargetBaseUrl, UriKind.Absolute, out var configured) ||
-             !Uri.TryCreate(request.TargetBaseUrl, UriKind.Absolute, out var target) ||
-             !string.Equals(configured.Scheme, target.Scheme, StringComparison.OrdinalIgnoreCase) ||
-             !string.Equals(configured.IdnHost, target.IdnHost, StringComparison.OrdinalIgnoreCase) ||
-             configured.Port != target.Port))
-        {
-            return null;
-        }
-
-        return _options.TargetAuthentication;
-    }
-
-    internal sealed class ReplayJobState
-    {
-        public required Guid JobId { get; init; }
-        public required string Status { get; set; }
-        public required DateTimeOffset StartedAtUtc { get; init; }
-        public required CancellationTokenSource CancellationSource { get; init; }
-        public DateTimeOffset? CompletedAtUtc { get; set; }
-        public ReplayResult? Result { get; set; }
+        public volatile ReplayJobInfo Snapshot = initial;
+        public CancellationTokenSource CancellationSource { get; } = new();
     }
 }

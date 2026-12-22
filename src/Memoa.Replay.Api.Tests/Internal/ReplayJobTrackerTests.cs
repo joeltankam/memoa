@@ -50,12 +50,11 @@ internal class ReplayJobTrackerTests
         IEnumerable<RecordedRequest>? requests = null)
     {
         var handler = new FakeHttpMessageHandler();
-        var httpClient = new HttpClient(handler) { BaseAddress = new Uri("http://localhost") };
 
         var httpClientFactoryMock = new Mock<IHttpClientFactory>(MockBehavior.Strict);
         httpClientFactoryMock
             .Setup(f => f.CreateClient(It.Is<string>(n => n == "MemoaReplay")))
-            .Returns(httpClient);
+            .Returns(() => new HttpClient(handler, disposeHandler: false));
 
         var requestSourceMock = new Mock<IRequestSource>(MockBehavior.Strict);
         requestSourceMock
@@ -199,24 +198,6 @@ internal class ReplayJobTrackerTests
         tracker.GetJob(job.JobId)!.Result!.Total.Should().Be(take);
     }
 
-    [TestCase("https://staging.invalid:443/other", true)]
-    [TestCase("https://other.invalid", false)]
-    [TestCase("http://staging.invalid", false)]
-    [TestCase("https://staging.invalid:8443", false)]
-    public async Task ExecuteJob_RestrictsServerAuthenticationToConfiguredOrigin(string target, bool sendAuth)
-    {
-        var options = new MemoaReplayApiOptions
-        {
-            TargetBaseUrl = "https://staging.invalid",
-            TargetAuthentication = new() { BearerToken = "server-token" }
-        };
-        var (tracker, handler) = CreateTracker(options, [CreateRecordedRequest()]);
-        var job = tracker.StartJob(new ReplayRunRequest { TargetBaseUrl = target });
-        await WaitForJobAsync(tracker, job.JobId);
-        var auth = handler.CapturedRequests.Single().Headers.Authorization;
-        (auth?.Parameter).Should().Be(sendAuth ? "server-token" : null);
-    }
-
     [Test]
     public async Task ExecuteJob_ShouldSetDryRun_WhenRequestedInRunRequest()
     {
@@ -234,41 +215,7 @@ internal class ReplayJobTrackerTests
     }
 
     [Test]
-    public async Task ExecuteJob_ShouldUseTargetBaseUrlFromRequest_WhenProvided()
-    {
-        // Arrange — override target from request; handler is already at localhost
-        var (tracker, handler) = CreateTracker(
-            requests: [CreateRecordedRequest()]);
-
-        // Act
-        var job = tracker.StartJob(new ReplayRunRequest { TargetBaseUrl = "http://localhost" });
-        await WaitForJobAsync(tracker, job.JobId);
-
-        // Assert
-        handler.CapturedRequests.Should().HaveCount(1);
-    }
-
-    // ── Authentication ────────────────────────────────────────────────────────
-
-    [Test]
-    public async Task ExecuteJob_ShouldApplyBearerToken_WhenProvidedInRunRequest()
-    {
-        // Arrange
-        var (tracker, handler) = CreateTracker(requests: [CreateRecordedRequest()]);
-
-        // Act
-        var job = tracker.StartJob(new ReplayRunRequest { AuthBearerToken = "req-token" });
-        await WaitForJobAsync(tracker, job.JobId);
-
-        // Assert
-        handler.CapturedRequests.Should().HaveCount(1);
-        handler.CapturedRequests[0].Headers.Authorization.Should().NotBeNull();
-        handler.CapturedRequests[0].Headers.Authorization!.Scheme.Should().Be("Bearer");
-        handler.CapturedRequests[0].Headers.Authorization!.Parameter.Should().Be("req-token");
-    }
-
-    [Test]
-    public async Task ExecuteJob_ShouldFallbackToServerAuth_WhenNoTokenInRequest()
+    public async Task ExecuteJob_UsesServerOriginAndCredentials()
     {
         // Arrange
         var options = new MemoaReplayApiOptions
@@ -279,29 +226,25 @@ internal class ReplayJobTrackerTests
         var (tracker, handler) = CreateTracker(options: options, requests: [CreateRecordedRequest()]);
 
         // Act
-        var job = tracker.StartJob(new ReplayRunRequest()); // no AuthBearerToken
+        var job = tracker.StartJob(new ReplayRunRequest());
         await WaitForJobAsync(tracker, job.JobId);
 
         // Assert
+        handler.CapturedRequests.Single().RequestUri!.Host.Should().Be("localhost");
         handler.CapturedRequests[0].Headers.Authorization!.Parameter.Should().Be("server-token");
     }
 
     [Test]
-    public async Task ExecuteJob_ShouldPreferRequestToken_OverServerDefault()
+    public async Task CompletedJobsEvictOldestAndPublishResultTogether()
     {
-        // Arrange
-        var options = new MemoaReplayApiOptions
-        {
-            TargetBaseUrl = "http://localhost",
-            TargetAuthentication = new ReplayAuthentication { BearerToken = "server-token" }
-        };
-        var (tracker, handler) = CreateTracker(options: options, requests: [CreateRecordedRequest()]);
+        var (tracker, _) = CreateTracker(new MemoaReplayApiOptions { CompletedJobLimit = 1 });
+        var first = tracker.StartJob(new ReplayRunRequest { DryRun = true });
+        await WaitForJobAsync(tracker, first.JobId);
+        var second = tracker.StartJob(new ReplayRunRequest { DryRun = true });
+        await WaitForJobAsync(tracker, second.JobId);
 
-        // Act
-        var job = tracker.StartJob(new ReplayRunRequest { AuthBearerToken = "override-token" });
-        await WaitForJobAsync(tracker, job.JobId);
-
-        // Assert
-        handler.CapturedRequests[0].Headers.Authorization!.Parameter.Should().Be("override-token");
+        tracker.GetJob(first.JobId).Should().BeNull();
+        tracker.GetJob(second.JobId)!.Result!.Total.Should().Be(0);
+        tracker.CancelJob(second.JobId).Should().BeFalse();
     }
 }

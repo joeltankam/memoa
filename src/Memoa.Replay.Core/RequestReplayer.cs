@@ -150,7 +150,7 @@ public sealed class RequestReplayer : IDisposable
     {
         if (_options.DryRun)
         {
-            _logger.LogInformation("[DRY-RUN] {Method} {Path}{QueryString}", request.Method, request.Path, request.QueryString ?? "");
+            _logger.LogInformation("[DRY-RUN] {Method} {Path}", request.Method, request.Path);
             return new ReplayOutcome(request, true, null, null);
         }
 

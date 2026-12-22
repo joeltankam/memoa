@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Json;
 using FluentAssertions;
 using Memoa.Replay.Api;
 using Memoa.Replay.Api.Internal;
@@ -65,6 +66,52 @@ internal class MemoaApiKeyEndpointFilterTests
     }
 
     // ── Tests ─────────────────────────────────────────────────────────────────
+
+    [TestCase("take=-1")]
+    [TestCase("take=many")]
+    [TestCase("to=invalid")]
+    [TestCase("from=2025-01-02&to=2025-01-01")]
+    public async Task InvalidQueriesReturnBadRequest(string query)
+    {
+        var (host, client) = await CreateTestHost();
+        using (host)
+        using (client)
+        {
+            var response = await client.GetAsync("/replay?" + query);
+            response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        }
+    }
+
+    [TestCase("targetBaseUrl", "https://other.invalid")]
+    [TestCase("authBearerToken", "token")]
+    [TestCase("authentication", "{}")]
+    [TestCase("parallelism", "0")]
+    [TestCase("timelineMode", "99")]
+    [TestCase("dryRum", "true")]
+    public async Task InvalidJobOptionsAreRejected(string key, string value)
+    {
+        var (host, client) = await CreateTestHost();
+        using (host)
+        using (client)
+        {
+            var response = await client.PostAsJsonAsync("/replay/run", new Dictionary<string, string> { [key] = value });
+            response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        }
+    }
+
+    [Test]
+    public async Task MissingTargetAllowsOnlyDryRuns()
+    {
+        var (host, client) = await CreateTestHost(opts => opts.TargetBaseUrl = null);
+        using (host)
+        using (client)
+        {
+            var live = await client.PostAsJsonAsync("/replay/run", new { dryRun = false });
+            live.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+            var preview = await client.PostAsJsonAsync("/replay/run", new { dryRun = true });
+            preview.StatusCode.Should().Be(HttpStatusCode.Accepted);
+        }
+    }
 
     [Test]
     public async Task Endpoint_ShouldReturn200_WhenNoApiKeyConfigured()

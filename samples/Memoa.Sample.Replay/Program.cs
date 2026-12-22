@@ -9,7 +9,10 @@ var captureDir = Path.Combine(builder.Environment.ContentRootPath, "captured-req
 // Configure Memoa capture with file sink
 builder.Services.AddMemoa(options =>
 {
-    options.Capture.IncludeBody = true;
+    options.Filters.PathIncludePatterns = ["/api/**"];
+    options.Capture.IncludeHeaders = false;
+    options.Capture.IncludeQueryString = false;
+    options.Capture.IncludeBody = false;
 })
 .WriteTo.FileSystem(opts =>
 {
@@ -19,17 +22,18 @@ builder.Services.AddMemoa(options =>
 // Configure replay API with file source (FileSink implements IRequestSource)
 builder.Services.AddMemoaReplay(options =>
 {
-    options.ApiKey = "dev-api-key";
+    options.ApiKey = !string.IsNullOrWhiteSpace(builder.Configuration["ReplayKey"])
+        ? builder.Configuration["ReplayKey"]
+        : throw new InvalidOperationException("Set ReplayKey before starting this sample.");
+    options.TargetBaseUrl = builder.Configuration["ReplayTarget"];
 });
-builder.Services.AddSingleton<IRequestSource>(
-    sp => new FileSink(new FileSinkOptions { OutputDirectory = captureDir }, sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<FileSink>>()));
 
 var app = builder.Build();
 
 app.UseMemoa();
 app.MapMemoaReplay();
 
-app.MapGet("/", () => "Hello! POST to /api/test to capture requests, then use /memoa/replay to replay them.");
+app.MapGet("/", () => "Hello! POST to /api/test to capture requests, then use /replay to replay them.");
 app.MapPost("/api/test", () => Results.Ok(new { Status = "captured" }));
 
 app.Run();

@@ -4,12 +4,44 @@ using Memoa.Replay.Api.Internal;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Configuration;
 using NUnit.Framework;
+using Moq;
 
 namespace Memoa.Replay.Api.Tests;
 
 [TestFixture(TestOf = typeof(MemoaReplayServiceCollectionExtensions))]
 internal class MemoaReplayServiceCollectionExtensionsTests
 {
+    [Test]
+    public void ReplayResolvesSingleReadableSink()
+    {
+        var services = new ServiceCollection();
+        var sink = new Mock<IRequestSink>();
+        sink.As<IRequestSource>();
+        services.AddMemoaReplay();
+        services.AddSingleton(sink.Object);
+        using var provider = services.BuildServiceProvider();
+        provider.GetRequiredService<IRequestSource>().Should().BeSameAs(sink.Object);
+    }
+
+    [Test]
+    public void MultipleReadableSinksRequireExplicitSource()
+    {
+        var services = new ServiceCollection();
+        var sink = new Mock<IRequestSink>();
+        sink.As<IRequestSource>();
+        services.AddSingleton(sink.Object);
+        services.AddSingleton(sink.Object);
+        services.AddMemoaReplay();
+        using var provider = services.BuildServiceProvider();
+        var resolve = () => provider.GetRequiredService<IRequestSource>();
+        resolve.Should().Throw<InvalidOperationException>().WithMessage("*IRequestSource*");
+
+        var source = new DummyRequestSource();
+        services.AddSingleton<IRequestSource>(source);
+        using var configured = services.BuildServiceProvider();
+        configured.GetRequiredService<IRequestSource>().Should().BeSameAs(source);
+    }
+
     [Test]
     public void AddMemoaReplay_ShouldRegisterOptions_WithDefaults()
     {

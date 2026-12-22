@@ -24,6 +24,20 @@ public static class MemoaReplayEndpointRouteBuilderExtensions
         var options = endpoints.ServiceProvider.GetRequiredService<MemoaReplayApiOptions>();
         configure?.Invoke(options);
 
+        if (options.CompletedJobLimit < 1 || options.MaxParallelism < 1 ||
+            !Enum.IsDefined(options.DefaultTimelineMode))
+        {
+            throw new InvalidOperationException("Invalid replay job limits or default timeline mode.");
+        }
+
+        if (options.TargetBaseUrl is not null &&
+            (!Uri.TryCreate(options.TargetBaseUrl, UriKind.Absolute, out var target) ||
+             target.Scheme is not ("http" or "https") || target.UserInfo.Length != 0 ||
+             target.PathAndQuery != "/" || target.Fragment.Length != 0))
+        {
+            throw new InvalidOperationException("TargetBaseUrl must be an HTTP(S) origin without credentials, path, query or fragment.");
+        }
+
         var prefix = options.RoutePrefix.TrimEnd('/');
 
         var group = endpoints.MapGroup(prefix);
@@ -46,35 +60,35 @@ public static class MemoaReplayEndpointRouteBuilderExtensions
         return endpoints;
     }
 
-    private static async Task<IResult> ListRequestsAsync(HttpContext context)
+    private static async Task<IResult> ListRequestsAsync(
+        HttpContext context, DateTimeOffset? from, DateTimeOffset? to,
+        string? path, string? methods, int? take)
     {
+        if (from > to || take < 0)
+        {
+            return Results.BadRequest("Use an ordered time range and a non-negative take.");
+        }
+
+        var results = new List<RecordedRequest>();
+        if (take == 0)
+        {
+            return Results.Ok(results);
+        }
+
         var source = context.RequestServices.GetRequiredService<IRequestSource>();
         var query = new RequestQuery
         {
-            From = context.Request.Query.ContainsKey("from")
-                ? DateTimeOffset.Parse(context.Request.Query["from"]!)
-                : null,
-            To = context.Request.Query.ContainsKey("to")
-                ? DateTimeOffset.Parse(context.Request.Query["to"]!)
-                : null,
-            PathPattern = context.Request.Query.ContainsKey("path")
-                ? (string?)context.Request.Query["path"]
-                : null,
-            Methods = context.Request.Query.ContainsKey("methods")
-                ? context.Request.Query["methods"].ToString().Split(',', StringSplitOptions.RemoveEmptyEntries)
-                : null,
-            Take = context.Request.Query.ContainsKey("take")
-                ? int.Parse(context.Request.Query["take"]!)
-                : null
+            From = from,
+            To = to,
+            PathPattern = path,
+            Methods = methods?.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
+            Take = take ?? 100
         };
-
-        var results = new List<RecordedRequest>();
-        var take = query.Take ?? 100;
 
         await foreach (var request in source.ReadAsync(query, context.RequestAborted).ConfigureAwait(false))
         {
             results.Add(request);
-            if (results.Count >= take)
+            if (results.Count >= query.Take)
             {
                 break;
             }
@@ -85,12 +99,24 @@ public static class MemoaReplayEndpointRouteBuilderExtensions
 
     private static IResult RunReplayDelegate(ReplayRunRequest request, HttpContext context)
     {
-        if (request.Take is < 0)
+        var options = context.RequestServices.GetRequiredService<MemoaReplayApiOptions>();
+        if (request.Take < 0 || request.From > request.To)
         {
-            return Results.BadRequest("take must be non-negative.");
+            return Results.BadRequest("Use an ordered time range and a non-negative take.");
         }
 
-        var options = context.RequestServices.GetRequiredService<MemoaReplayApiOptions>();
+        var mode = request.TimelineMode ?? options.DefaultTimelineMode;
+        if (!Enum.IsDefined(mode) || request.Parallelism < 1 ||
+            (mode == TimelineMode.Relative && request.Parallelism > 1))
+        {
+            return Results.BadRequest("Use a valid timeline and positive parallelism. Relative timing is sequential.");
+        }
+
+        if (!request.DryRun && options.TargetBaseUrl is null)
+        {
+            return Results.BadRequest("Live replay requires a server-configured target.");
+        }
+
         var prefix = options.RoutePrefix.TrimEnd('/');
         var tracker = context.RequestServices.GetRequiredService<ReplayJobTracker>();
         var jobInfo = tracker.StartJob(request);
