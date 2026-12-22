@@ -1,155 +1,51 @@
-# Custom Sinks
+# Implement a custom sink
 
-Memoa's sink architecture is designed for extensibility. Implement your own sink to
-persist captured requests to any storage backend.
-
-## Implementing IRequestSink
-
-Create a class that implements `IRequestSink`:
+A sink receives each captured `RecordedRequest` asynchronously. For example,
+to log server errors without storing request contents, enable response
+metadata and register the sink as a singleton.
 
 ```csharp
 using Memoa;
 
-public sealed class MySink : IRequestSink
+var builder = WebApplication.CreateBuilder(args);
+builder.Services.AddMemoa(o =>
 {
-    private readonly MyStorageClient _client;
-    private readonly ILogger<MySink> _logger;
+    o.Capture.IncludeResponse = true;
+    o.Capture.IncludeHeaders = false;
+    o.Capture.IncludeQueryString = false;
+    o.Capture.IncludeBody = false;
+});
+builder.Services.AddSingleton<IRequestSink, ServerErrorSink>();
 
-    public MySink(MyStorageClient client, ILogger<MySink> logger)
-    {
-        _client = client;
-        _logger = logger;
-    }
+var app = builder.Build();
+app.UseMemoa();
+app.MapGet("/example", () => Results.StatusCode(503));
+await app.RunAsync();
 
-    public async ValueTask WriteAsync(RecordedRequest request, CancellationToken cancellationToken)
+public sealed class ServerErrorSink(ILogger<ServerErrorSink> logger) : IRequestSink
+{
+    public ValueTask WriteAsync(RecordedRequest request, CancellationToken cancellationToken)
     {
-        var json = JsonSerializer.SerializeToUtf8Bytes(request);
-        await _client.StoreAsync(request.Id.ToString(), json, cancellationToken);
-        _logger.LogDebug("Wrote request {RequestId}", request.Id);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (request.Response?.StatusCode is >= 500 and < 600)
+            logger.LogWarning("Server error on request {RequestId}", request.Id);
+
+        return ValueTask.CompletedTask;
     }
 }
 ```
 
-## Optionally Implement IRequestSource
+Multiple workers and inline requests can call a sink concurrently. Keep shared
+state thread-safe. Propagate storage failures so the [pipeline](pipeline.md)
+can count them and apply its configured retry policy. For durable writes,
+use the request ID as a unique key.
 
-If your sink supports reading back captured requests (for replay scenarios):
+## Support replay
 
-```csharp
-public sealed class MySink : IRequestSink, IRequestSource
-{
-    public async ValueTask WriteAsync(RecordedRequest request, CancellationToken cancellationToken)
-    {
-        // Write logic...
-    }
+Implement `IRequestSource` to expose an async stream of recordings. Apply
+indexed restrictions in storage first. Then call `query.ApplyAsync(records,
+cancellationToken)` to apply the common filters and stop at the match limit.
+See the [file reader](../src/Memoa.Sinks.File/FileSink.cs) and
+[shared SQL reader](../src/Shared/RecordingStore.cs) for complete examples.
 
-    public async IAsyncEnumerable<RecordedRequest> ReadAsync(
-        RequestQuery query,
-        [EnumeratorCancellation] CancellationToken cancellationToken)
-    {
-        // Query your storage backend...
-        // Apply filters from `query` (From, To, Methods, PathPattern, Take)
-        // Yield matching requests
-    }
-}
-```
-
-## Registration Extension Method
-
-Create an extension method on `MemoaSinkBuilder` for fluent registration:
-
-```csharp
-public static class MySinkExtensions
-{
-    public static MemoaSinkBuilder MySink(
-        this MemoaSinkBuilder sinkBuilder,
-        string connectionString,
-        Action<MySinkOptions>? configure = null)
-    {
-        var options = new MySinkOptions { ConnectionString = connectionString };
-        configure?.Invoke(options);
-
-        sinkBuilder.Services.AddSingleton(options);
-        sinkBuilder.Services.AddSingleton<IRequestSink>(sp =>
-            new MySink(
-                sp.GetRequiredService<MyStorageClient>(),
-                sp.GetRequiredService<ILogger<MySink>>()));
-
-        return sinkBuilder;
-    }
-
-    // IConfiguration overload for appsettings support
-    public static MemoaSinkBuilder MySink(
-        this MemoaSinkBuilder sinkBuilder,
-        IConfiguration configuration)
-    {
-        var options = new MySinkOptions();
-        configuration.Bind(options);
-
-        sinkBuilder.Services.AddSingleton(options);
-        sinkBuilder.Services.AddSingleton<IRequestSink>(sp =>
-            new MySink(
-                sp.GetRequiredService<MyStorageClient>(),
-                sp.GetRequiredService<ILogger<MySink>>()));
-
-        return sinkBuilder;
-    }
-}
-```
-
-## Usage
-
-```csharp
-builder.Services
-    .AddMemoa()
-    .WriteTo.MySink("connection-string-here");
-```
-
-## Thread Safety
-
-Sinks must be thread-safe. When using `BackgroundRequestPipeline` with `WorkerCount > 1`,
-multiple workers may call `WriteAsync` concurrently on the same sink instance.
-
-## Error Handling
-
-- Sinks should throw on transient failures — the pipeline logs the error and increments
-  `memoa.requests.failed`
-- Permanent failures (e.g., deserialization errors during read) should be logged and skipped
-- Do not catch `OperationCanceledException` — let it propagate for clean shutdown
-
-## Package Structure
-
-A typical sink NuGet package contains:
-
-```
-MyCompany.Memoa.Sinks.MySink/
-├── MySink.csproj
-├── MySinkOptions.cs
-├── MySink.cs
-└── MySinkExtensions.cs
-```
-
-Minimal `.csproj`:
-
-```xml
-<Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup>
-    <TargetFrameworks>net8.0;net10.0</TargetFrameworks>
-    <IsPackable>true</IsPackable>
-  </PropertyGroup>
-  <ItemGroup>
-    <PackageReference Include="Memoa.Core" Version="1.0.0" />
-  </ItemGroup>
-</Project>
-```
-
-## RequestQuery Reference
-
-When implementing `IRequestSource`, apply these filters:
-
-| Property | Type | Description |
-|----------|------|-------------|
-| `From` | `DateTimeOffset?` | Only return requests captured at or after this time |
-| `To` | `DateTimeOffset?` | Only return requests captured at or before this time |
-| `PathPattern` | `string?` | Glob pattern for request paths |
-| `Methods` | `IReadOnlyCollection<string>?` | Filter by HTTP methods |
-| `Take` | `int?` | Maximum number of results to return |
+[Register a replay source](replay-api.md) · [Compare built-in sinks](sinks/README.md)

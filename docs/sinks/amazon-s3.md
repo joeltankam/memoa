@@ -1,131 +1,33 @@
-# Amazon S3 Sink
+# Amazon S3
 
-The Amazon S3 sink writes captured requests as JSON objects to an S3 bucket.
-Supports AWS S3 and any S3-compatible service (MinIO, LocalStack, DigitalOcean Spaces, etc.).
+Reference `Memoa.Sinks.AmazonS3`. Configure AWS credentials independently
+of the capture settings. A registered `IAmazonS3` client takes precedence.
 
-## Installation
+```csharp
+using Memoa;
+using Memoa.Sinks.AmazonS3;
+
+builder.Services.AddMemoa().WriteTo.AmazonS3(options =>
+{
+    options.BucketName = "example-private-captures";
+    options.Region = "us-east-1";
+    options.CreateBucketIfNotExists = false;
+});
+```
 
 ```bash
-dotnet add package Memoa.Sinks.AmazonS3
+memoa-replay preview s3 --bucket example-private-captures --region us-east-1 --take 10
 ```
 
-## Registration
+- `BucketName` defaults to `memoa-requests`. Automatic bucket creation is enabled
+  on write by default. Disable it for pre-provisioned storage.
+- `KeyFormat` defaults to `{year}/{month}/{day}/{hour}/{id}.json`. Set `KeyPrefix`
+  to group records. End a prefix with `/` to distinguish adjacent groups.
+- For compatible endpoints, set `ServiceUrl` and `ForcePathStyle`. The CLI
+  uses path-style addressing when `--service-url` is supplied.
 
-### Programmatic
+Reads list keys under the configured prefix and filter by capture time after
+decoding, including ranges spanning multiple days. Listing and downloading
+large buckets can be costly. Restrict access to the intended recordings.
 
-```csharp
-builder.Services
-    .AddMemoa()
-    .WriteTo.AmazonS3(options =>
-    {
-        options.BucketName = "my-memoa-bucket";
-        options.Region = "us-east-1";
-    });
-```
-
-### With S3-compatible endpoint (MinIO, LocalStack)
-
-```csharp
-builder.Services
-    .AddMemoa()
-    .WriteTo.AmazonS3(options =>
-    {
-        options.BucketName = "memoa";
-        options.ServiceUrl = "http://localhost:9000";
-        options.ForcePathStyle = true;
-    });
-```
-
-### From configuration
-
-```csharp
-builder.Services
-    .AddMemoa(config.GetSection("Memoa"))
-    .WriteTo.AmazonS3(config.GetSection("Memoa:Sinks:AmazonS3"));
-```
-
-## Configuration Options
-
-| Property | Type | Default | Description |
-|----------|------|---------|-------------|
-| `BucketName` | `string` | `"memoa-requests"` | S3 bucket name |
-| `KeyPrefix` | `string?` | `null` | Virtual directory prefix for object keys |
-| `KeyFormat` | `string` | `"{year}/{month}/{day}/{hour}/{id}.json"` | Object key format with placeholders |
-| `Region` | `string?` | `null` | AWS region (e.g., `"us-east-1"`) |
-| `ServiceUrl` | `string?` | `null` | Custom endpoint URL for S3-compatible services |
-| `ForcePathStyle` | `bool` | `false` | Force path-style addressing (required for MinIO) |
-| `CreateBucketIfNotExists` | `bool` | `true` | Auto-create bucket on first write |
-
-### appsettings.json example
-
-```json
-{
-  "Memoa": {
-    "Sinks": {
-      "AmazonS3": {
-        "BucketName": "my-memoa-bucket",
-        "Region": "us-east-1",
-        "KeyPrefix": "production",
-        "KeyFormat": "{year}/{month}/{day}/{hour}/{id}.json",
-        "CreateBucketIfNotExists": true
-      }
-    }
-  }
-}
-```
-
-### S3-compatible service (MinIO)
-
-```json
-{
-  "Memoa": {
-    "Sinks": {
-      "AmazonS3": {
-        "BucketName": "memoa",
-        "ServiceUrl": "http://localhost:9000",
-        "ForcePathStyle": true
-      }
-    }
-  }
-}
-```
-
-## Key Name Placeholders
-
-| Placeholder | Value |
-|-------------|-------|
-| `{year}` | 4-digit year |
-| `{month}` | 2-digit month |
-| `{day}` | 2-digit day |
-| `{hour}` | 2-digit hour (UTC) |
-| `{id}` | Request unique GUID |
-| `{method}` | HTTP method |
-
-## Authentication
-
-The sink uses the default AWS credential chain:
-
-1. Environment variables (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`)
-2. AWS credentials file (`~/.aws/credentials`)
-3. IAM role (EC2 instance profile, ECS task role, EKS IRSA)
-
-If a pre-registered `IAmazonS3` service exists in DI, it will be used instead of creating a new client.
-
-## Local Development
-
-Use [LocalStack](https://localstack.cloud/) or [MinIO](https://min.io/):
-
-```bash
-# LocalStack
-docker run -p 4566:4566 localstack/localstack
-
-# MinIO
-docker run -p 9000:9000 minio/minio server /data
-```
-
-## Performance Considerations
-
-- Objects are uploaded with `ContentType: application/json`
-- Bucket existence is verified once (on first write) and cached
-- The `PutBucketAsync` call is idempotent — "BucketAlreadyOwnedByYou" errors are handled gracefully
-- Listing uses pagination with continuation tokens for large datasets
+[Compare sinks](README.md) · [Replay options](../replay-cli.md)

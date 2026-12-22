@@ -1,274 +1,97 @@
 # Replay API
 
-The `Memoa.Replay.Api` package injects REST API endpoints into your ASP.NET Core application,
-allowing you to query captured requests and trigger replay sessions via HTTP.
+Host the replay API on a private management endpoint. Anyone who can list
+recordings can read their captured contents. Anyone who can run a job can
+repeat state-changing requests.
 
-## Installation
+## Register the service
 
-```bash
-dotnet add package Memoa.Replay.Api
-```
-
-## Setup
-
-Register the replay services and map the endpoints in your `Program.cs`:
+Reference `Memoa.Replay.Api`, `Memoa.Core` and a [readable sink](sinks/README.md).
+The [replay sample](../samples/Memoa.Sample.Replay/Program.cs) uses a local directory.
 
 ```csharp
+using Memoa;
+using Memoa.Replay.Api;
+using Memoa.Sinks.File;
+
 var builder = WebApplication.CreateBuilder(args);
+var key = builder.Configuration["ReplayKey"];
+if (string.IsNullOrWhiteSpace(key))
+    throw new InvalidOperationException("Set ReplayKey.");
 
-// Register Memoa capture with a sink that implements IRequestSource
-builder.Services
-    .AddMemoa()
-    .WriteTo.AzureBlobStorage("UseDevelopmentStorage=true");
+builder.Services.AddMemoa(options =>
+{
+    options.Filters.PathIncludePatterns = ["/api/**"];
+    options.Capture.IncludeBody = false;
+    options.Capture.IncludeHeaders = false;
+    options.Capture.IncludeQueryString = false;
+}).WriteTo.FileSystem("./captures");
 
-// Register replay API services
 builder.Services.AddMemoaReplay(options =>
 {
-    options.RoutePrefix = "/replay";
-    options.TargetBaseUrl = "https://localhost:5001";
-    options.AuthorizationPolicy = "AdminOnly";
+    options.ApiKey = key;
+    options.TargetBaseUrl = builder.Configuration["ReplayTarget"];
+    options.MaxParallelism = 4;
+    options.CompletedJobLimit = 100;
 });
 
 var app = builder.Build();
 app.UseMemoa();
-
-// Map replay endpoints
 app.MapMemoaReplay();
-
-app.Run();
+app.MapGet("/api/hello", () => "Hello");
+await app.RunAsync();
 ```
 
-## Configuration via appsettings.json
+An explicit singleton `IRequestSource` takes priority. Otherwise Memoa uses
+the only registered `IRequestSink` that also implements `IRequestSource`.
+If there are zero or multiple candidates, register the intended source explicitly.
 
-```json
-{
-  "Memoa": {
-    "Replay": {
-      "RoutePrefix": "/replay",
-      "TargetBaseUrl": "https://staging.api.example.com",
-      "AuthorizationPolicy": "ReplayAccess",
-      "ApiKeyHeaderName": "X-Api-Key",
-      "ApiKey": "my-secret-key",
-      "DefaultTimelineMode": "None",
-      "MaxParallelism": 10,
-      "TargetAuthentication": {
-        "BearerToken": "eyJhbGciOiJIUzI1NiIs..."
-      }
-    }
-  }
-}
-```
+Set `AuthorizationPolicy` to require a named ASP.NET Core policy. If you also
+set `ApiKey`, callers must satisfy both checks. The default header is
+`X-Api-Key`. With neither setting configured the endpoints are open unless
+your host protects them. Use HTTPS and exclude the management routes from capture.
 
-```csharp
-builder.Services.AddMemoaReplay(builder.Configuration.GetSection("Memoa:Replay"));
-```
+## List recordings and preview a job
 
-## Endpoints
-
-### GET {prefix}
-
-Query captured requests from the registered `IRequestSource`.
-
-**Query parameters:**
-
-| Parameter | Type | Description |
-|-----------|------|-------------|
-| `from` | `DateTimeOffset` | Only return requests captured after this time |
-| `to` | `DateTimeOffset` | Only return requests captured before this time |
-| `path` | `string` | Glob pattern to filter request paths |
-| `methods` | `string` | Comma-separated HTTP methods |
-| `take` | `int` | Maximum number of results (default: 100) |
-
-**Response:** `200 OK` with a JSON array of `RecordedRequest` objects.
+These examples use the [replay sample](samples.md#replay-api) and a shell variable
+called `ReplayKey`. The default prefix is `/replay`. Change `RoutePrefix` to mount elsewhere.
 
 ```bash
-curl "https://localhost:5001/replay?from=2026-05-01T00:00:00Z&methods=POST,PUT&take=10"
+curl -H "X-Api-Key: $ReplayKey" 'http://127.0.0.1:5081/replay?methods=POST&take=5'
+curl -i -H "X-Api-Key: $ReplayKey" -H 'Content-Type: application/json' \
+  -d '{"dryRun":true,"methods":["POST"],"pathPattern":"/api/**","take":5,"deduplicateById":true}' \
+  http://127.0.0.1:5081/replay/run
 ```
 
-### POST {prefix}/run
+| Endpoint | Result |
+| --- | --- |
+| `GET /replay` | Full recordings, up to 100 by default. Accepts `from`, `to`, `path`, comma-separated `methods` and `take`. |
+| `POST /replay/run` | HTTP 202 with a job ID and a `Location` header. |
+| `GET /replay/jobs/{id}` | Current status, timestamps and final counts if completed. Unknown or evicted IDs return 404. |
+| `POST /replay/jobs/{id}/cancel` | Requests cancellation. Returns 404 if the job is absent or no longer cancellable. |
 
-Trigger a fire-and-forget replay session. Returns immediately with `202 Accepted` and a job ID.
+Time bounds are inclusive. Use ISO 8601 UTC timestamps. A negative limit,
+reversed range or unknown job field returns 400. Zero selects nothing.
 
-**Request body:**
+## Run a live job
 
-```json
-{
-  "from": "2026-05-01T00:00:00Z",
-  "to": "2026-05-02T00:00:00Z",
-  "pathPattern": "/api/orders/**",
-  "methods": ["POST", "PUT"],
-  "take": 100,
-  "timelineMode": 1,
-  "parallelism": 5,
-  "targetBaseUrl": "https://staging.api.example.com",
-  "dryRun": false,
-  "authBearerToken": "eyJhbGciOiJIUzI1NiIs..."
-}
-```
+Set `TargetBaseUrl` to an isolated HTTP(S) origin with no path, query,
+fragment or credentials. Configure `TargetAuthentication` on the server for
+a bearer token, custom header or OAuth client credentials. With no target
+configured, only `dryRun: true` is allowed. Live replay is the default when
+`dryRun` is omitted. Never use a production destination.
 
-The engine stops reading after `take` matches in source order and sorts only
-those recordings. Zero selects nothing. Omit the field for an unlimited run.
-A target override inherits server authentication only when the scheme, host
-and port match the configured target. Restrict endpoint access to trusted
-operators who are allowed to select replay destinations.
+| JSON field | Behavior |
+| --- | --- |
+| `from`, `to`, `methods`, `pathPattern` | Filter by capture time, method array and [glob](filtering.md). |
+| `take` | Limit the selection before sorting. Set a limit because jobs buffer the selection in memory. |
+| `deduplicateById` | Keep the first occurrence of each request ID within the selection. Defaults to false. |
+| `timelineMode` | `0` for concurrent dispatch or `1` for relative, sequential timing. Defaults to the server's `DefaultTimelineMode`, initially `0`. |
+| `parallelism` | Positive worker count, default 1, capped at `MaxParallelism` (default 10). Use 1 for relative timing. |
+| `dryRun` | Log methods and paths without sending replay requests. |
 
-The `authBearerToken` field is optional. When provided, it overrides the server-configured
-`TargetAuthentication` for this job only.
-
-**Response:** `202 Accepted`
-
-```json
-{
-  "jobId": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
-  "status": "Running",
-  "startedAtUtc": "2026-05-03T14:30:00+00:00"
-}
-```
-
-### GET {prefix}/jobs/{id}
-
-Poll the status of a replay job.
-
-**Response:** `200 OK`
-
-```json
-{
-  "jobId": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
-  "status": "Completed",
-  "startedAtUtc": "2026-05-03T14:30:00+00:00",
-  "completedAtUtc": "2026-05-03T14:30:45+00:00",
-  "result": {
-    "total": 50,
-    "succeeded": 48,
-    "failed": 2
-  }
-}
-```
-
-Returns `404 Not Found` if the job ID does not exist.
-
-## Recording hygiene
-
-If this application also runs capture middleware, exclude the replay routes
-from capture. The default body exclusions cover `/replay/run` and its trailing
-slash variant. A custom prefix needs matching exclusions. Listing recordings
-can also return sensitive content.
-
-```csharp
-options.Filters.PathExcludePatterns.Add("/replay");
-options.Filters.PathExcludePatterns.Add("/replay/**");
-```
-
-Keep sensitive headers in `HeaderDenyList`, including custom API key headers.
-`QueryParameterDenyList` omits all occurrences of a decoded name regardless of
-case, leaving retained values in their original order and encoding. These
-settings affect new recordings only. Review existing recordings before replay.
-
-## Authorization
-
-The replay API supports two authentication mechanisms (can be combined):
-
-### ASP.NET Core Authorization Policy
-
-Apply a named authorization policy to all replay endpoints:
-
-```csharp
-builder.Services.AddMemoaReplay(options =>
-{
-    options.AuthorizationPolicy = "AdminOnly";
-});
-```
-
-Requires the policy to be registered:
-
-```csharp
-builder.Services.AddAuthorization(options =>
-{
-    options.AddPolicy("AdminOnly", policy => policy.RequireRole("Admin"));
-});
-```
-
-### API Key Authentication
-
-Validate a static API key from a request header:
-
-```csharp
-builder.Services.AddMemoaReplay(options =>
-{
-    options.ApiKey = "my-secret-key";
-    options.ApiKeyHeaderName = "X-Api-Key"; // default
-});
-```
-
-Requests without a valid API key receive `401 Unauthorized`.
-
-The API key filter applies to every replay endpoint on both supported frameworks.
-
-## Replay Header
-
-All replayed requests include the `X-Memoa-Replay: true` header so the target application can
-distinguish replay traffic from live traffic.
-
-## Options Reference
-
-| Property | Type | Default | Description |
-|----------|------|---------|-------------|
-| `RoutePrefix` | `string` | `"/replay"` | Base path for all replay endpoints |
-| `AuthorizationPolicy` | `string?` | `null` | ASP.NET Core policy name |
-| `ApiKeyHeaderName` | `string` | `"X-Api-Key"` | Header name for API key auth |
-| `ApiKey` | `string?` | `null` | Expected API key value |
-| `TargetBaseUrl` | `string?` | `null` | Default replay target. Configure an absolute HTTP(S) URL for live runs. |
-| `DefaultTimelineMode` | `TimelineMode` | `None` | Default timeline mode |
-| `MaxParallelism` | `int` | `10` | Max allowed parallelism per job |
-| `TargetAuthentication` | `ReplayAuthentication?` | `null` | Default auth for the replay target (see below) |
-
-## Target Authentication
-
-Configure how the replay engine authenticates with the target when forwarding captured requests.
-This applies to all replay jobs unless overridden by `authBearerToken` in the request body.
-
-```csharp
-builder.Services.AddMemoaReplay(options =>
-{
-    options.TargetBaseUrl = "https://staging.api.example.com";
-    options.TargetAuthentication = new ReplayAuthentication
-    {
-        BearerToken = "eyJhbGciOiJIUzI1NiIs..."
-    };
-});
-```
-
-Alternatively, use a custom header:
-
-```csharp
-options.TargetAuthentication = new ReplayAuthentication
-{
-    HeaderName = "X-Api-Key",
-    HeaderValue = "my-secret-key"
-};
-```
-
-For advanced scenarios (OAuth token refresh, HMAC signing), use the `ConfigureRequest` callback:
-
-```csharp
-options.TargetAuthentication = new ReplayAuthentication
-{
-    ConfigureRequest = msg =>
-    {
-        var token = GetFreshOAuthToken();
-        msg.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-    }
-};
-```
-
-## Prerequisites
-
-The replay API requires an `IRequestSource` to be registered in DI. All built-in sinks implement
-`IRequestSource`:
-
-- `Memoa.Sinks.File`
-- `Memoa.Sinks.AzureBlobStorage`
-- `Memoa.Sinks.AmazonS3`
-- `Memoa.Sinks.Redis`
-
-If no `IRequestSource` is registered, the endpoints will throw at runtime when invoked.
+Jobs are local to the process. Poll the same instance that accepted the job.
+A job moves from `Running` to `Completed`, `Cancelled` or `Failed`.
+Completed jobs can contain transport failures. HTTP error responses count as
+completed exchanges. The most recent 100 finished jobs are retained by default.
+Restarting the process loses job history. See [operations](operations.md).

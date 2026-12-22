@@ -1,95 +1,58 @@
-# Sinks
+# Choose a sink
 
-Sinks are storage backends that persist captured HTTP requests. Memoa supports multiple sinks
-simultaneously — every captured request is written to all registered sinks.
+Every storage sink implements `IRequestSink` for capture and `IRequestSource` for replay.
+Serilog emits structured events for logging only.
 
-## Available Sinks
+| Destination | Use it for | CLI source | Retention |
+| --- | --- | --- | --- |
+| [Files](file.md) | Local debugging and individual JSON recordings | `file` | Rotate directories |
+| [SQLite](sql.md#sqlite) | A portable database on one host | `sqlite` | Prune by capture time |
+| [PostgreSQL](sql.md#postgresql) | Shared, indexed storage | `postgres` | Prune by capture time |
+| [Azure Blob](azure-blob-storage.md) | Object storage on Azure | `azure` | Container lifecycle policy |
+| [Amazon S3](amazon-s3.md) | S3 and compatible services | `s3` | Bucket lifecycle policy |
+| [Redis Streams](redis.md) | A rolling window of recent traffic | `redis` | Approximate stream length |
+| [Serilog](#serilog) | Correlating requests with application logs | — | Logging provider policy |
 
-| Sink | Package | Best For |
-|------|---------|----------|
-| [File System](file.md) | `Memoa.Sinks.File` | Local development, debugging |
-| [Azure Blob Storage](azure-blob-storage.md) | `Memoa.Sinks.AzureBlobStorage` | Azure-hosted production workloads |
-| [Amazon S3](amazon-s3.md) | `Memoa.Sinks.AmazonS3` | AWS-hosted workloads, S3-compatible stores |
-| [Redis](redis.md) | `Memoa.Sinks.Redis` | Real-time streaming, short-lived retention |
+## Write to several destinations
 
-## Registration Pattern
-
-All sinks follow the same registration pattern using the fluent `WriteTo` builder:
-
-```csharp
-builder.Services
-    .AddMemoa()
-    .WriteTo.FileSystem("./requests")
-    .WriteTo.Redis("localhost:6379");
-```
-
-## Configuration via appsettings.json
-
-Each sink also supports binding from an `IConfiguration` section:
+Call `WriteTo` once and chain extension methods. Include each sink's namespace.
+Each worker attempts the sinks in registration order. A failure at one sink does
+not roll back a successful write elsewhere. See [delivery and retries](../pipeline.md).
 
 ```csharp
-var memoaSection = builder.Configuration.GetSection("Memoa");
+using Memoa;
+using Memoa.Sinks.File;
+using Memoa.Sinks.Sqlite;
 
-builder.Services
-    .AddMemoa(memoaSection)
-    .WriteTo.FileSystem(memoaSection.GetSection("Sinks:File"))
-    .WriteTo.AzureBlobStorage(memoaSection.GetSection("Sinks:AzureBlobStorage"));
+builder.Services.AddMemoa()
+    .WriteTo.FileSystem("./captures")
+    .Sqlite("Data Source=traffic.db");
 ```
 
-Example `appsettings.json`:
+When more than one sink can read, choose an explicit `IRequestSource` for
+the [replay API](../replay-api.md). The [CLI](../replay-cli.md) selects one
+source per command. All built-in readers apply the same inclusive capture
+time, method, path and count filters. Source order varies, so `--take 5`
+does not necessarily select the five newest recordings.
 
-```json
-{
-  "Memoa": {
-    "Sinks": {
-      "File": {
-        "OutputDirectory": "./captured-requests",
-        "FileNameFormat": "{year}/{month}/{day}/{hour}/{id}.json",
-        "IndentJson": true
-      },
-      "AzureBlobStorage": {
-        "ConnectionString": "UseDevelopmentStorage=true",
-        "ContainerName": "memoa-requests"
-      },
-      "AmazonS3": {
-        "BucketName": "my-memoa-bucket",
-        "Region": "us-east-1"
-      },
-      "Redis": {
-        "ConnectionString": "localhost:6379",
-        "StreamKey": "memoa:requests",
-        "MaxLength": 10000
-      }
-    }
-  }
-}
-```
+## Serilog
 
-## Multiple Sinks
-
-You can register multiple sinks. All captured requests are written to every registered sink:
+Reference `Serilog.Sinks.Memoa`. Supply a logger with a configured destination
+as shown in the [console sample](../../samples/Memoa.Sample.Serilog/Program.cs).
 
 ```csharp
-builder.Services
-    .AddMemoa()
-    .WriteTo.FileSystem("./local-backup")
-    .WriteTo.AzureBlobStorage("DefaultEndpointsProtocol=...")
-    .WriteTo.Redis("localhost:6379");
+using Memoa;
+using Serilog.Sinks.Memoa;
+
+builder.Services.AddMemoa(o => o.Capture.IncludeResponse = true)
+    .WriteTo.Serilog(logger, o => o.Level = Serilog.Events.LogEventLevel.Information);
 ```
 
-## Read-Back (IRequestSource)
+Events include the method, path, host, request ID, correlation ID and capture time.
+Client IP and response status and duration appear when captured. Only enable
+`IncludeHeaders`, `IncludeQueryString`, `IncludeRequestBody` or `IncludeResponseBody`
+after reviewing log access. `MaxBodyLength` defaults to 4,096 characters.
+These settings control the log event. Configure [capture](../configuration.md)
+separately to prevent collecting sensitive data in the first place.
 
-All sinks also implement `IRequestSource`, allowing you to read captured requests back
-for replay or analysis:
-
-```csharp
-var source = serviceProvider.GetRequiredService<IRequestSource>();
-await foreach (var request in source.ReadAsync(new RequestQuery { From = yesterday }, ct))
-{
-    Console.WriteLine($"{request.Method} {request.Path}");
-}
-```
-
-## Custom Sinks
-
-See [Custom Sinks](../custom-sinks.md) for instructions on implementing your own sink.
+[Implement a custom sink](../custom-sinks.md) · [Plan retention](../operations.md)

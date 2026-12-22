@@ -1,119 +1,44 @@
-# Getting Started
+# First capture
 
-## Installation
+Use the .NET 10 SDK to build this checkout. Applications can reference the
+libraries from .NET 8 or .NET 10.
 
-Install the core package and at least one sink:
+## Run without a storage service
+
+Start the local sample from the repository root.
 
 ```bash
-# Core middleware (required)
-dotnet add package Memoa.Core
-
-# Choose one or more sinks:
-dotnet add package Memoa.Sinks.File
-dotnet add package Memoa.Sinks.AzureBlobStorage
-dotnet add package Memoa.Sinks.AmazonS3
-dotnet add package Memoa.Sinks.Redis
+dotnet run --project samples/Memoa.Sample.Local -- --urls http://127.0.0.1:5080
 ```
 
-## Minimum Setup
+In another terminal at the same root, send one request and inspect the recording.
 
-Add Memoa to your ASP.NET Core application in `Program.cs`:
-
-```csharp
-using Memoa;
-using Memoa.Sinks.File;
-
-var builder = WebApplication.CreateBuilder(args);
-
-// Register Memoa with a file system sink
-builder.Services
-    .AddMemoa()
-    .WriteTo.FileSystem("./captured-requests");
-
-var app = builder.Build();
-
-// Add the middleware early in the pipeline
-app.UseMemoa();
-
-app.MapGet("/", () => "Hello World!");
-app.Run();
+```bash
+curl http://127.0.0.1:5080/hello
+dotnet run -f net10.0 --project src/Memoa.Replay.Cli -- preview file -d samples/Memoa.Sample.Local/captures --take 1
 ```
 
-Every HTTP request matching the default filters will now be captured and saved as a JSON file.
+Look for `[PREVIEW] GET /hello`. The sample writes a JSON file under
+`samples/Memoa.Sample.Local/captures` before returning. It only records
+`GET /hello`. A health check will not generate a recording.
 
-## Configuration via appsettings.json
+## Add Memoa to an application
 
-Instead of programmatic configuration, bind from your configuration:
+Reference `Memoa.Core` and one [sink](sinks/README.md). For example, from a
+sibling web project next to a `Memoa` checkout, add the source references.
 
-```csharp
-builder.Services
-    .AddMemoa(builder.Configuration.GetSection("Memoa"))
-    .WriteTo.FileSystem(builder.Configuration.GetSection("Memoa:Sinks:File"));
+```bash
+dotnet add reference ../Memoa/src/Memoa.Core/Memoa.Core.csproj
+dotnet add reference ../Memoa/src/Memoa.Sinks.File/Memoa.Sinks.File.csproj
 ```
 
-```json
-{
-  "Memoa": {
-    "Enabled": true,
-    "Capture": {
-      "IncludeHeaders": true,
-      "IncludeBody": true,
-      "MaxBodySizeBytes": 1048576
-    },
-    "Filters": {
-      "PathIncludePatterns": ["/**"],
-      "PathExcludePatterns": ["/health*", "/metrics*"]
-    },
-    "Sinks": {
-      "File": {
-        "OutputDirectory": "./captured-requests",
-        "IndentJson": true
-      }
-    }
-  }
-}
-```
+Copy the [minimal application](../README.md#add-capture-to-your-app) into
+`Program.cs`. Register services before building the app. Place `UseMemoa()`
+before your endpoints, after routing when you need route values. The default
+background pipeline can finish writing after the HTTP response.
 
-## What Gets Captured
+## Next steps
 
-By default, Memoa captures:
-
-- HTTP method, scheme, host, path, query string, and protocol version
-- Request headers (excluding sensitive headers like `Authorization`, `Cookie`)
-- Request body (up to 1 MB)
-- A unique request ID and UTC timestamp
-- Correlation ID from the `X-Correlation-Id` header (if present)
-
-## Captured Request Format
-
-Each request is stored as a JSON document:
-
-```json
-{
-  "id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
-  "capturedAtUtc": "2026-05-03T14:30:00+00:00",
-  "correlationId": "abc-123",
-  "method": "POST",
-  "scheme": "https",
-  "host": "api.example.com",
-  "path": "/api/orders",
-  "queryString": "?status=pending",
-  "protocol": "HTTP/2",
-  "headers": {
-    "Content-Type": ["application/json"],
-    "Accept": ["application/json"]
-  },
-  "body": {
-    "contentType": "application/json",
-    "length": 42,
-    "text": "{\"productId\": 1, \"quantity\": 2}"
-  }
-}
-```
-
-## Next Steps
-
-- [Configuration Reference](configuration.md) — Full options documentation
-- [Sinks](sinks/README.md) — Choose and configure a storage backend
-- [Filtering](filtering.md) — Control which requests are captured
-- [Pipeline](pipeline.md) — Tune performance with background vs inline modes
+- [Choose routes and methods](filtering.md) and [review sensitive fields](configuration.md).
+- [Tune the background queue](pipeline.md) and [configure retention](operations.md).
+- [Preview more recordings](replay-cli.md) or [host a replay API](replay-api.md).

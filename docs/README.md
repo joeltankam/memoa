@@ -1,38 +1,27 @@
-# Memoa Documentation
+# Memoa documentation
 
-Welcome to the Memoa documentation. Memoa is an ASP.NET Core middleware library that captures
-and persists HTTP requests for review, debugging, and replay.
+[Run the first capture](getting-started.md) · [Try a sample](samples.md) · [Upgrade an existing app](migration.md)
 
-## Table of Contents
+## Capture
 
-- [Getting Started](getting-started.md) — Installation, basic setup, and first capture
-- [Configuration](configuration.md) — Full reference for `MemoaOptions` and appsettings binding
-- [Sinks](sinks/README.md) — Available storage backends and how to configure them
-  - [File System](sinks/file.md)
-  - [Azure Blob Storage](sinks/azure-blob-storage.md)
-  - [Amazon S3](sinks/amazon-s3.md)
-  - [Redis](sinks/redis.md)
-- [Pipeline](pipeline.md) — Background vs inline modes and tuning
-- [Filtering](filtering.md) — Path patterns, methods, and status code filters
-- [Replay CLI](replay-cli.md) — Replaying captured requests against a target
-- [Replay API](replay-api.md) — REST API endpoints for in-app replay
-- [Observability](observability.md) — OpenTelemetry traces and metrics
-- [Kubernetes demo](../deploy/demo/README.md) — Run the sample with Prometheus and Grafana
-- [Benchmarks](benchmarks.md) — Reproduce the capture and storage outage measurements
-- [Architecture](architecture.md) — Internal design and extension points
-- [Custom Sinks](custom-sinks.md) — How to implement your own sink
-- [Samples](samples.md) — Example applications and configurations
+| Task | Guide |
+| --- | --- |
+| Limit traffic to chosen routes and methods | [Filters and globs](filtering.md) |
+| Control bodies, headers, query strings and sampling | [Configuration reference](configuration.md) |
+| Pick storage, logging and retention | [Compare sinks](sinks/README.md) |
+| Handle bursts and temporary storage outages | [Queue capacity, retries and shutdown](pipeline.md) |
 
-## Quick Links
+## Inspect and replay
 
-| Package | NuGet | Description |
-|---------|-------|-------------|
-| `Memoa.Core` | — | Core middleware, abstractions, and pipeline |
-| `Memoa.Sinks.File` | — | Local file system sink |
-| `Memoa.Sinks.AzureBlobStorage` | — | Azure Blob Storage sink |
-| `Memoa.Sinks.AmazonS3` | — | Amazon S3 / S3-compatible sink |
-| `Memoa.Sinks.Redis` | — | Redis Streams sink |
-| `Serilog.Sinks.Memoa` | — | Structured logging sink |
-| `Memoa.Replay.Core` | — | Shared replay engine (timeline, parallelism) |
-| `Memoa.Replay.Cli` | — | .NET global tool for request replay |
-| `Memoa.Replay.Api` | — | REST API endpoints for in-app replay |
+Begin with a small selection of GET requests. Preview it before connecting to an isolated test environment.
+
+- [Replay CLI](replay-cli.md) covers sources, filters, authentication and timing.
+- [Replay API](replay-api.md) covers protected endpoints and job management.
+- [Operations](operations.md) covers retention, recovery and replay isolation.
+
+## Deploy and extend
+
+- [Metrics and traces](observability.md) and [Kubernetes demo with Prometheus and Grafana](../deploy/demo/README.md)
+- [Architecture](architecture.md) and [custom sinks](custom-sinks.md)
+- [Performance case study and reproducible benchmark](benchmarks.md)
+- [Build and test](../README.md#development) and [CI workflow](../.github/workflows/ci.yml)

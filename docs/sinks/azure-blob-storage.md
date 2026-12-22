@@ -1,123 +1,31 @@
-# Azure Blob Storage Sink
+# Azure Blob Storage
 
-The Azure Blob Storage sink writes captured requests as JSON blobs to an Azure Storage container.
-Ideal for production workloads hosted on Azure with durable, scalable storage needs.
+Reference `Memoa.Sinks.AzureBlobStorage`. For a local test, start
+[Azurite](../../README.md#development) and use the development connection string.
 
-## Installation
+```csharp
+using Memoa;
+using Memoa.Sinks.AzureBlobStorage;
+
+builder.Services.AddMemoa().WriteTo.AzureBlobStorage("UseDevelopmentStorage=true",
+    options => options.ContainerName = "memoa-sample");
+```
 
 ```bash
-dotnet add package Memoa.Sinks.AzureBlobStorage
+memoa-replay preview azure -c 'UseDevelopmentStorage=true' --container memoa-sample --take 10
 ```
 
-## Registration
+For a hosted service, register a `BlobServiceClient` with your chosen identity
+and call `.WriteTo.AzureBlobStorage(options => { ... })`. Keep storage credentials
+out of source control and logs.
 
-### With connection string
+- `ContainerName` defaults to `memoa-requests`. Set `CreateContainerIfNotExists`
+  to false for an existing container. Readers never create containers.
+- `BlobNameFormat` defaults to `{year}/{month}/{day}/{hour}/{id}.json`.
+- `BlobPrefix` restricts listing and prefixes new blob names. Include a trailing
+  slash to distinguish adjacent groups. Pass the same prefix with `--prefix`.
 
-```csharp
-builder.Services
-    .AddMemoa()
-    .WriteTo.AzureBlobStorage("DefaultEndpointsProtocol=https;AccountName=...");
-```
+Queries filter decoded recordings by capture time across all matching dates.
+Allow for listing and download costs on large containers.
 
-### With options
-
-```csharp
-builder.Services
-    .AddMemoa()
-    .WriteTo.AzureBlobStorage("UseDevelopmentStorage=true", options =>
-    {
-        options.ContainerName = "my-requests";
-        options.BlobPrefix = "api-v2";
-        options.CreateContainerIfNotExists = true;
-    });
-```
-
-### With pre-registered BlobServiceClient (Azure.Identity)
-
-```csharp
-builder.Services.AddAzureClients(azure =>
-{
-    azure.AddBlobServiceClient(new Uri("https://myaccount.blob.core.windows.net"));
-    azure.UseCredential(new DefaultAzureCredential());
-});
-
-builder.Services
-    .AddMemoa()
-    .WriteTo.AzureBlobStorage(options =>
-    {
-        options.ContainerName = "memoa-requests";
-    });
-```
-
-### From configuration
-
-```csharp
-builder.Services
-    .AddMemoa(config.GetSection("Memoa"))
-    .WriteTo.AzureBlobStorage(config.GetSection("Memoa:Sinks:AzureBlobStorage"));
-```
-
-## Configuration Options
-
-| Property | Type | Default | Description |
-|----------|------|---------|-------------|
-| `ConnectionString` | `string?` | `null` | Azure Storage connection string |
-| `ServiceUri` | `Uri?` | `null` | Blob service endpoint (for `DefaultAzureCredential`) |
-| `ContainerName` | `string` | `"memoa-requests"` | Blob container name |
-| `BlobPrefix` | `string?` | `null` | Virtual directory prefix for blob names |
-| `CreateContainerIfNotExists` | `bool` | `true` | Auto-create the container on first write |
-| `BlobNameFormat` | `string` | `"{year}/{month}/{day}/{hour}/{id}.json"` | Blob name format with placeholders |
-
-### appsettings.json example
-
-```json
-{
-  "Memoa": {
-    "Sinks": {
-      "AzureBlobStorage": {
-        "ConnectionString": "DefaultEndpointsProtocol=https;AccountName=myaccount;...",
-        "ContainerName": "memoa-requests",
-        "BlobPrefix": "production",
-        "CreateContainerIfNotExists": true,
-        "BlobNameFormat": "{year}/{month}/{day}/{hour}/{id}.json"
-      }
-    }
-  }
-}
-```
-
-## Blob Name Placeholders
-
-| Placeholder | Value |
-|-------------|-------|
-| `{year}` | 4-digit year |
-| `{month}` | 2-digit month |
-| `{day}` | 2-digit day |
-| `{hour}` | 2-digit hour (UTC) |
-| `{id}` | Request unique GUID |
-| `{method}` | HTTP method |
-
-## Authentication
-
-The sink supports multiple authentication modes:
-
-1. **Connection string** — Simplest, includes account key
-2. **DefaultAzureCredential** — Register a `BlobServiceClient` with `Azure.Identity`
-3. **Managed Identity** — Works automatically in Azure App Service / AKS
-
-## Local Development
-
-Use the [Azurite emulator](https://github.com/Azure/Azurite) for local development:
-
-```bash
-docker run -p 10000:10000 mcr.microsoft.com/azure-storage/azurite
-```
-
-Connection string: `UseDevelopmentStorage=true`
-
-## Performance Considerations
-
-- Blobs are uploaded with `ContentType: application/json`
-- Container existence is verified once (on first write) and cached
-- Use the Background pipeline mode for minimal request latency impact
-- Consider blob lifecycle policies for automatic cleanup of old captures
+[Compare sinks](README.md) · [Azure sample](../../samples/Memoa.Sample.Api/Program.cs)

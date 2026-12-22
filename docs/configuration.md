@@ -30,7 +30,7 @@ builder.Services
     .WriteTo.AzureBlobStorage("UseDevelopmentStorage=true");
 ```
 
-## Full Configuration Schema
+## Example configuration
 
 ```json
 {
@@ -51,8 +51,7 @@ builder.Services
     "Filters": {
       "PathIncludePatterns": ["/**"],
       "PathExcludePatterns": ["/health*", "/metrics*", "/favicon.ico"],
-      "Methods": ["GET", "POST", "PUT", "PATCH", "DELETE"],
-      "StatusCodeRanges": []
+      "Methods": ["GET", "POST", "PUT", "PATCH", "DELETE"]
     },
     "Pipeline": {
       "Mode": "Background",
@@ -63,12 +62,6 @@ builder.Services
     },
     "Sampling": {
       "Rate": 1.0
-    },
-    "Sinks": {
-      "File": { ... },
-      "AzureBlobStorage": { ... },
-      "AmazonS3": { ... },
-      "Redis": { ... }
     }
   }
 }
@@ -87,7 +80,7 @@ builder.Services
 
 | Property | Type | Default | Description |
 |----------|------|---------|-------------|
-| `IncludeHeaders` | `bool` | `true` | Capture request headers |
+| `IncludeHeaders` | `bool` | `true` | Capture request and response headers |
 | `HeaderAllowList` | `string[]` | `[]` | If non-empty, only capture matching headers (glob) |
 | `HeaderDenyList` | `string[]` | `[Authorization, Cookie, ...]` | Never capture these headers (glob) |
 | `QueryParameterDenyList` | `string[]` | [Default names](../src/Memoa.Core/Configuration/MemoaCaptureOptions.cs) | Omit all occurrences of matching query parameters |
@@ -97,7 +90,21 @@ builder.Services
 | `MaxBodySizeBytes` | `int` | `1048576` (1 MB) | Maximum body size; larger bodies are truncated |
 | `IncludeClientIp` | `bool` | `false` | Capture the remote IP address |
 | `IncludeRouteValues` | `bool` | `true` | Capture route values from matched endpoints |
-| `IncludeResponse` | `bool` | `false` | Also capture the HTTP response |
+| `IncludeResponse` | `bool` | `false` | Capture status, elapsed time and optional response headers |
+| `IncludeResponseBody` | `bool` | `false` | Capture the response body when `IncludeResponse` is enabled |
+| `MaxResponseBodySizeBytes` | `int` | `1048576` | Response body byte limit |
+| `BinaryContentTypePatterns` | `string[]` | [Default patterns](../src/Memoa.Core/Configuration/MemoaCaptureOptions.cs) | Store matching body data as Base64 |
+
+Request body capture requires a positive `Content-Length`. Chunked requests
+without a declared length still produce metadata. Limits truncate recorded
+data. They do not limit the application's HTTP payload. Binary encoding does
+not conceal content.
+
+A nonempty method or path include list in configuration replaces the built-in
+allow list. Configured exclusions extend the default lists. In code, use
+`options.Capture.HeaderDenyList.Add("X-Private-*")` to retain the built-in
+exclusions. The correlation ID is captured independently of `IncludeHeaders`.
+Set `CorrelationIdHeader` to an empty string to disable it.
 
 ### Filter Options (`MemoaFilterOptions`)
 
@@ -106,7 +113,6 @@ builder.Services
 | `PathIncludePatterns` | `string[]` | `["/**"]` | Glob patterns; request path must match at least one |
 | `PathExcludePatterns` | `string[]` | `["/health*", "/metrics*", "/favicon.ico"]` | Glob patterns; matching paths are excluded |
 | `Methods` | `string[]` | `[GET, POST, PUT, PATCH, DELETE]` | Only capture these HTTP methods |
-| `StatusCodeRanges` | `string[]` | `[]` | Status code ranges (e.g., `"200-299"`, `"500"`); empty = all |
 
 ### Pipeline Options (`MemoaPipelineOptions`)
 
@@ -133,8 +139,8 @@ the filter.
 
 ## Sink Configuration
 
-Each sink can be configured via its own sub-section under `Memoa:Sinks`. See the
-[Sinks documentation](sinks/README.md) for per-sink configuration reference.
+Register each destination with `WriteTo`. Binding the `Memoa` section alone
+does not register a sink. See the [storage guide](sinks/README.md).
 
 ## Environment-Specific Configuration
 

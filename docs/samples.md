@@ -1,177 +1,55 @@
-# Samples
+# Sample applications
 
-## Minimal API with File Sink
+Run commands from the repository root with the .NET 10 SDK. Use synthetic
+traffic. Each example below assumes you stop the previous app or use another port.
 
-```csharp
-var builder = WebApplication.CreateBuilder(args);
+## Local capture
 
-builder.Services
-    .AddMemoa()
-    .WriteTo.FileSystem("./captured");
+Follow the [first capture guide](getting-started.md) for a file-based preview.
+The [local sample](../samples/Memoa.Sample.Local/Program.cs) also powers the
+[Kubernetes and monitoring demo](../deploy/demo/README.md).
 
-var app = builder.Build();
-app.UseMemoa();
+## Replay API
 
-app.MapGet("/hello", () => "Hello, World!");
-app.MapPost("/echo", (HttpRequest request) => Results.Stream(request.Body));
-
-app.Run();
-```
-
-## Configuration-Driven Setup
-
-`Program.cs`:
-
-```csharp
-var builder = WebApplication.CreateBuilder(args);
-var memoaSection = builder.Configuration.GetSection("Memoa");
-
-builder.Services
-    .AddMemoa(memoaSection)
-    .WriteTo.AzureBlobStorage(memoaSection.GetSection("Sinks:AzureBlobStorage"))
-    .WriteTo.Redis(memoaSection.GetSection("Sinks:Redis"));
-
-var app = builder.Build();
-app.UseMemoa();
-app.MapControllers();
-app.Run();
-```
-
-`appsettings.json`:
-
-```json
-{
-  "Memoa": {
-    "Enabled": true,
-    "Capture": {
-      "IncludeHeaders": true,
-      "IncludeBody": true,
-      "IncludeResponse": true,
-      "MaxBodySizeBytes": 524288
-    },
-    "Filters": {
-      "PathIncludePatterns": ["/api/**"],
-      "PathExcludePatterns": ["/api/health"],
-      "Methods": ["POST", "PUT", "PATCH", "DELETE"]
-    },
-    "Pipeline": {
-      "Mode": "Background",
-      "ChannelCapacity": 2048,
-      "WorkerCount": 2
-    },
-    "Sinks": {
-      "AzureBlobStorage": {
-        "ConnectionString": "UseDevelopmentStorage=true",
-        "ContainerName": "api-requests",
-        "BlobPrefix": "v2"
-      },
-      "Redis": {
-        "ConnectionString": "localhost:6379",
-        "StreamKey": "api:captured",
-        "MaxLength": 5000
-      }
-    }
-  }
-}
-```
-
-## Multi-Sink with OpenTelemetry
-
-```csharp
-var builder = WebApplication.CreateBuilder(args);
-
-// OpenTelemetry
-builder.Services.AddOpenTelemetry()
-    .WithTracing(t => t.AddSource("Memoa").AddOtlpExporter())
-    .WithMetrics(m => m.AddMeter("Memoa").AddOtlpExporter());
-
-// Memoa with multiple sinks
-builder.Services
-    .AddMemoa(options =>
-    {
-        options.Capture.IncludeResponse = true;
-        options.Pipeline.WorkerCount = 2;
-    })
-    .WriteTo.FileSystem("./debug-captures", o => o.IndentJson = true)
-    .WriteTo.AmazonS3(o =>
-    {
-        o.BucketName = "prod-api-captures";
-        o.Region = "eu-west-1";
-        o.KeyPrefix = "service-a";
-    });
-
-var app = builder.Build();
-app.UseMemoa();
-app.MapControllers();
-app.Run();
-```
-
-## Selective Capture (Audit Trail)
-
-Capture only mutation operations for compliance:
-
-```csharp
-builder.Services.AddMemoa(options =>
-{
-    options.Capture.IncludeHeaders = true;
-    options.Capture.IncludeBody = true;
-    options.Capture.IncludeResponse = true;
-    options.Capture.IncludeClientIp = true;
-    options.Filters.Methods = ["POST", "PUT", "PATCH", "DELETE"];
-    options.Filters.PathIncludePatterns = ["/api/admin/**", "/api/users/**"];
-    options.Pipeline.Mode = PipelineMode.Inline;  // Guarantee capture
-});
-```
-
-## Development vs Production Configuration
-
-`appsettings.Development.json`:
-
-```json
-{
-  "Memoa": {
-    "Capture": { "IncludeBody": true, "IncludeResponse": true },
-    "Pipeline": { "Mode": "Inline" },
-    "Sinks": {
-      "File": { "OutputDirectory": "./dev-captures", "IndentJson": true }
-    }
-  }
-}
-```
-
-`appsettings.Production.json`:
-
-```json
-{
-  "Memoa": {
-    "Capture": { "IncludeBody": false },
-    "Pipeline": { "Mode": "Background", "ChannelCapacity": 4096, "WorkerCount": 4 },
-    "Sinks": {
-      "AzureBlobStorage": {
-        "ConnectionString": "DefaultEndpointsProtocol=https;AccountName=...",
-        "ContainerName": "prod-captures"
-      }
-    }
-  }
-}
-```
-
-## Replay Workflow
-
-1. **Capture** requests in production:
-
-```csharp
-builder.Services.AddMemoa(config.GetSection("Memoa"))
-    .WriteTo.AzureBlobStorage(config.GetSection("Memoa:Sinks:AzureBlobStorage"));
-```
-
-2. **Replay** against staging:
+The [replay sample](../samples/Memoa.Sample.Replay/Program.cs) requires a
+`ReplayKey` environment variable. Supply a private value through your shell
+or secret provider. Leave `ReplayTarget` unset for preview-only operation.
 
 ```bash
-memoa-replay \
-  -c "DefaultEndpointsProtocol=https;AccountName=..." \
-  -t https://staging.api.example.com \
-  --from "2026-05-01" \
-  --methods POST PUT DELETE \
-  --parallelism 5
+dotnet run --project samples/Memoa.Sample.Replay -- --urls http://127.0.0.1:5081
+```
+
+Send a request from another terminal, then use the [API examples](replay-api.md)
+to list recordings and preview the job.
+
+```bash
+curl -X POST http://127.0.0.1:5081/api/test
+```
+
+The sample stores files in `samples/Memoa.Sample.Replay/captured-requests`.
+Only `/api/**` is captured. Wait for the background write before listing.
+
+## Azure Blob Storage
+
+Start [Azurite](../README.md#development) before running the
+[Azure sample](../samples/Memoa.Sample.Api/Program.cs). It enables both request
+and response bodies. Use only disposable test data.
+
+```bash
+dotnet run --project samples/Memoa.Sample.Api -- --urls http://127.0.0.1:5082
+```
+
+```bash
+curl http://127.0.0.1:5082/api/hello
+dotnet run -f net10.0 --project src/Memoa.Replay.Cli -- preview azure -c 'UseDevelopmentStorage=true' --container memoa-sample --take 1
+```
+
+## Serilog
+
+The [Serilog sample](../samples/Memoa.Sample.Serilog/Program.cs) sends captured
+events to a console logger. Visit `http://127.0.0.1:5083/` and look for the
+method, path and status in the terminal.
+
+```bash
+dotnet run --project samples/Memoa.Sample.Serilog -- --urls http://127.0.0.1:5083
 ```

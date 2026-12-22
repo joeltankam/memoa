@@ -1,7 +1,7 @@
 # Observability
 
 Memoa integrates with the .NET OpenTelemetry ecosystem using `System.Diagnostics` primitives.
-No additional dependencies are required.
+Memoa emits telemetry through the runtime. Add the OpenTelemetry hosting package and your chosen exporters to collect it.
 
 ## ActivitySource (Distributed Tracing)
 
@@ -11,8 +11,8 @@ No additional dependencies are required.
 
 | Activity | Description | Tags |
 |----------|-------------|------|
-| `memoa.capture` | Spans the full request capture lifecycle | `http.method`, `http.route`, `memoa.request_id` |
-| `memoa.sink.write` | Spans a single sink write operation | `memoa.sink_type`, `memoa.request_id` |
+| `memoa.capture` | Spans the full request capture lifecycle | `http.method`, `http.path`, `memoa.correlation_id`, `memoa.request.id` |
+| `memoa.sink.write` | Spans a single sink write operation | `memoa.sink.type`, `memoa.request.id` |
 
 ### Subscribing to Traces
 
@@ -39,7 +39,7 @@ builder.Services.AddOpenTelemetry()
 | `memoa.requests.failed` | Counter | — | Requests that failed to write to sinks |
 | `memoa.sink.retries` | Counter | — | Additional background attempts by `memoa.sink.type` |
 | `memoa.sink.write.duration` | Histogram | ms | Successful sink write duration including retry waits |
-| `memoa.channel.queue_size` | UpDownCounter | — | Current background channel depth (.NET 7+) |
+| `memoa.channel.queue_size` | UpDownCounter | — | Current background channel depth |
 
 ### Subscribing to Metrics
 

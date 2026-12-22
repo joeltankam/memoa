@@ -5,10 +5,10 @@
 **Capture HTTP traffic in ASP.NET Core and replay it against a test environment.**
 
 [![CI](https://github.com/joeltankam/memoa/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/joeltankam/memoa/actions/workflows/ci.yml)
-[![SDK](https://img.shields.io/badge/.NET_SDK-10-512BD4?logo=dotnet)](global.json)
+[![.NET 8 and 10](https://img.shields.io/badge/.NET-8%20%7C%2010-512BD4?logo=dotnet)](global.json)
 [![License](https://img.shields.io/badge/license-MIT-16856b)](#license)
 
-[Quick start](#quick-start) · [Documentation](docs/README.md) · [Samples](samples) · [Benchmarks](docs/benchmarks.md) · [Architecture](docs/architecture.md)
+[Quick start](#quick-start) · [Documentation](docs/README.md) · [Samples](docs/samples.md) · [Benchmarks](docs/benchmarks.md) · [Architecture](docs/architecture.md)
 
 </div>
 
@@ -19,6 +19,8 @@ compare behavior across deployments, or replay a sequence of calls in staging.
 - **Control overload.** Write inline or use a bounded queue with configurable wait and drop policies.
 - **Replay on your terms.** Preview requests, preserve relative timing, or run requests concurrently.
 - **Measure delivery.** Track queue depth, drops and sink latency with OpenTelemetry.
+
+Upgrading an existing app? Check the [migration guide](docs/migration.md) for CLI, replay API and capture changes.
 
 ## Quick start
 
@@ -101,8 +103,8 @@ an importable Grafana dashboard.
 | Component | Packages and guides |
 | --- | --- |
 | Capture | [Middleware](docs/getting-started.md) · [Filtering](docs/filtering.md) · [Custom sinks](docs/custom-sinks.md) |
-| Storage | [File](docs/sinks/file.md) · [Azure Blob](docs/sinks/azure-blob-storage.md) · [Amazon S3](docs/sinks/amazon-s3.md) · [Redis Streams](docs/sinks/redis.md) |
-| Logging | [Serilog sink](src/Serilog.Sinks.Memoa) · [Sample](samples/Memoa.Sample.Serilog) |
+| [Storage](docs/sinks/README.md) | [File](docs/sinks/file.md) · [SQLite](docs/sinks/sql.md#sqlite) · [PostgreSQL](docs/sinks/sql.md#postgresql) · [Azure Blob](docs/sinks/azure-blob-storage.md) · [Amazon S3](docs/sinks/amazon-s3.md) · [Redis Streams](docs/sinks/redis.md) |
+| Logging | [Serilog sink](docs/sinks/README.md#serilog) · [Sample](samples/Memoa.Sample.Serilog) |
 | Replay | [Core engine](src/Memoa.Replay.Core) · [CLI](docs/replay-cli.md) · [REST API](docs/replay-api.md) |
 
 ## Performance
@@ -129,6 +131,11 @@ and run `dotnet test -c Release`.
 ```bash
 docker run --rm -p 127.0.0.1:10000:10000 mcr.microsoft.com/azure-storage/azurite
 ```
+
+The [CI workflow](.github/workflows/ci.yml) runs both target frameworks, checks
+the packaged CLI and starts disposable PostgreSQL, Redis and Azurite services.
+Set `MEMOA_POSTGRES` and `MEMOA_REDIS` to **disposable test instances** to
+run those integration tests locally.
 
 ## License
 

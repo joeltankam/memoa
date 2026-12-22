@@ -28,7 +28,7 @@ builder.Services.AddMemoa(options =>
 
 ### Inline
 
-Captured requests are written to all sinks synchronously before the response is returned to the client.
+The middleware awaits writes to all sinks before returning. The client may already have received response bytes.
 
 ```csharp
 builder.Services.AddMemoa(options =>
@@ -142,7 +142,7 @@ On application shutdown:
 
 The pipeline emits OpenTelemetry metrics to help you tune:
 
-- `memoa.channel.queue_size` — Current channel depth (NET 7+)
+- `memoa.channel.queue_size` — Current channel depth
 - `memoa.requests.dropped` — Losses by `memoa.drop.reason` (`full`, `timeout`, `closed`)
 - `memoa.requests.captured` — Total captured requests
 - `memoa.sink.write.duration` — Histogram of sink write times
