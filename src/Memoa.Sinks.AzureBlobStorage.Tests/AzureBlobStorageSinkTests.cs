@@ -149,6 +149,19 @@ internal class AzureBlobStorageSinkTests
     }
 
     [Test]
+    public async Task ReadAsync_IncludesLaterDaysAndAppliesTakeAfterFiltering()
+    {
+        var start = DateTimeOffset.UnixEpoch;
+        await _sut.WriteAsync(CreateRequest(path: "/other", capturedAt: start), CancellationToken.None);
+        await _sut.WriteAsync(CreateRequest(path: "/orders/1", capturedAt: start.AddDays(1)), CancellationToken.None);
+        await _sut.WriteAsync(CreateRequest(path: "/orders/2", capturedAt: start.AddDays(2)), CancellationToken.None);
+        var results = new List<string>();
+        var query = new RequestQuery { From = start, PathPattern = "/orders/*", Take = 1 };
+        await foreach (var record in _sut.ReadAsync(query, CancellationToken.None)) results.Add(record.Path);
+        results.Should().Equal("/orders/1");
+    }
+
+    [Test]
     public async Task WriteAsync_ShouldOverwriteExistingBlob()
     {
         // Arrange

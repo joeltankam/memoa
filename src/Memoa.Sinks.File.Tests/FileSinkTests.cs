@@ -359,8 +359,6 @@ internal class FileSinkTests
             results.Add(r);
         }
 
-        // Assert — FileSink does not enforce Take itself; upstream callers do, so verify all returned
-        // (FileSink.ReadAsync yields all matching; Take is a hint for callers)
-        results.Should().HaveCountGreaterThanOrEqualTo(2);
+        results.Should().HaveCount(2);
     }
 }

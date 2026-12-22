@@ -1,6 +1,5 @@
 using System.Runtime.CompilerServices;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using Microsoft.Extensions.Logging;
 
 namespace Memoa.Sinks.File;
@@ -56,8 +55,10 @@ public sealed class FileSink : IRequestSink, IRequestSource
         _logger.LogDebug("Wrote captured request {RequestId} to {FilePath}", request.Id, fullPath);
     }
 
-    public async IAsyncEnumerable<RecordedRequest> ReadAsync(
-        RequestQuery query,
+    public IAsyncEnumerable<RecordedRequest> ReadAsync(RequestQuery query, CancellationToken cancellationToken) =>
+        query.ApplyAsync(ReadRecordsAsync(cancellationToken), cancellationToken);
+
+    private async IAsyncEnumerable<RecordedRequest> ReadRecordsAsync(
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         var rootDir = _options.OutputDirectory;
@@ -89,11 +90,6 @@ public sealed class FileSink : IRequestSink, IRequestSource
                 continue;
             }
 
-            if (!MatchesQuery(request, query))
-            {
-                continue;
-            }
-
             yield return request;
         }
     }
@@ -108,41 +104,5 @@ public sealed class FileSink : IRequestSink, IRequestSource
             .Replace("{hour}", ts.Hour.ToString("D2"), StringComparison.OrdinalIgnoreCase)
             .Replace("{id}", request.Id.ToString(), StringComparison.OrdinalIgnoreCase)
             .Replace("{method}", request.Method, StringComparison.OrdinalIgnoreCase);
-    }
-
-    private static bool MatchesQuery(RecordedRequest request, RequestQuery query)
-    {
-        if (query.From.HasValue && request.CapturedAtUtc < query.From.Value)
-        {
-            return false;
-        }
-
-        if (query.To.HasValue && request.CapturedAtUtc > query.To.Value)
-        {
-            return false;
-        }
-
-        if (query.Methods is { Count: > 0 } &&
-            !query.Methods.Contains(request.Method, StringComparer.OrdinalIgnoreCase))
-        {
-            return false;
-        }
-
-        if (!string.IsNullOrEmpty(query.PathPattern) &&
-            !GlobIsMatch(request.Path, query.PathPattern))
-        {
-            return false;
-        }
-
-        return true;
-    }
-
-    private static bool GlobIsMatch(string value, string pattern)
-    {
-        var escaped = Regex.Escape(pattern);
-        escaped = escaped.Replace(@"\*\*", ".*");
-        escaped = escaped.Replace(@"\*", "[^/]*");
-        escaped = escaped.Replace(@"\?", ".");
-        return Regex.IsMatch(value, $"^{escaped}$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     }
 }

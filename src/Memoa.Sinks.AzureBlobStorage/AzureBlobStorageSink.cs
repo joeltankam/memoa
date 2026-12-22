@@ -1,6 +1,5 @@
 using System.Runtime.CompilerServices;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using Azure.Storage.Blobs;
 using Microsoft.Extensions.Logging;
 
@@ -46,13 +45,13 @@ public sealed class AzureBlobStorageSink : IRequestSink, IRequestSource
         _logger.LogDebug("Wrote captured request {RequestId} to blob {BlobName}", request.Id, blobName);
     }
 
-    public async IAsyncEnumerable<RecordedRequest> ReadAsync(
-        RequestQuery query,
+    public IAsyncEnumerable<RecordedRequest> ReadAsync(RequestQuery query, CancellationToken cancellationToken) =>
+        query.ApplyAsync(ReadRecordsAsync(cancellationToken), cancellationToken);
+
+    private async IAsyncEnumerable<RecordedRequest> ReadRecordsAsync(
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        await EnsureContainerAsync(cancellationToken).ConfigureAwait(false);
-
-        var prefix = BuildPrefix(query);
+        var prefix = _options.BlobPrefix;
 
         await foreach (var blobItem in _containerClient.GetBlobsAsync(
             traits: Azure.Storage.Blobs.Models.BlobTraits.None,
@@ -79,11 +78,6 @@ public sealed class AzureBlobStorageSink : IRequestSink, IRequestSource
                 continue;
             }
 
-            if (!MatchesQuery(request, query))
-            {
-                continue;
-            }
-
             yield return request;
         }
     }
@@ -105,56 +99,6 @@ public sealed class AzureBlobStorageSink : IRequestSink, IRequestSource
         }
 
         return name;
-    }
-
-    private string? BuildPrefix(RequestQuery query)
-    {
-        var prefix = _options.BlobPrefix;
-
-        if (query.From.HasValue)
-        {
-            var ts = query.From.Value;
-            var datePrefix = $"{ts.Year:D4}/{ts.Month:D2}/{ts.Day:D2}";
-            prefix = string.IsNullOrEmpty(prefix) ? datePrefix : $"{prefix.TrimEnd('/')}/{datePrefix}";
-        }
-
-        return prefix;
-    }
-
-    private static bool MatchesQuery(RecordedRequest request, RequestQuery query)
-    {
-        if (query.From.HasValue && request.CapturedAtUtc < query.From.Value)
-        {
-            return false;
-        }
-
-        if (query.To.HasValue && request.CapturedAtUtc > query.To.Value)
-        {
-            return false;
-        }
-
-        if (query.Methods is { Count: > 0 } &&
-            !query.Methods.Contains(request.Method, StringComparer.OrdinalIgnoreCase))
-        {
-            return false;
-        }
-
-        if (!string.IsNullOrEmpty(query.PathPattern) &&
-            !GlobIsMatch(request.Path, query.PathPattern))
-        {
-            return false;
-        }
-
-        return true;
-    }
-
-    private static bool GlobIsMatch(string value, string pattern)
-    {
-        var escaped = Regex.Escape(pattern);
-        escaped = escaped.Replace(@"\*\*", ".*");
-        escaped = escaped.Replace(@"\*", "[^/]*");
-        escaped = escaped.Replace(@"\?", ".");
-        return Regex.IsMatch(value, $"^{escaped}$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     }
 
     private async Task EnsureContainerAsync(CancellationToken cancellationToken)

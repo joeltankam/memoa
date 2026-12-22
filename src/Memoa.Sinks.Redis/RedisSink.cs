@@ -60,65 +60,57 @@ public sealed class RedisSink : IRequestSink, IRequestSource
         _logger.LogDebug("Wrote captured request {RequestId} to Redis stream {StreamKey}", request.Id, streamKey);
     }
 
-    public async IAsyncEnumerable<RecordedRequest> ReadAsync(
-        RequestQuery query,
+    public IAsyncEnumerable<RecordedRequest> ReadAsync(RequestQuery query, CancellationToken cancellationToken) =>
+        query.ApplyAsync(ReadRecordsAsync(cancellationToken), cancellationToken);
+
+    private async IAsyncEnumerable<RecordedRequest> ReadRecordsAsync(
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         var db = _redis.GetDatabase(_options.Database);
         var streamKey = GetStreamKey();
 
-        // Determine the start ID based on 'From' time
+        // Stream IDs reflect persistence time. Filter by the capture timestamp in
+        // the payload, including records that spent time in a background queue.
+        const int pageSize = 128;
         RedisValue startId = "-";
-        if (query.From.HasValue)
-        {
-            startId = $"{query.From.Value.ToUnixTimeMilliseconds()}-0";
-        }
-
-        RedisValue endId = "+";
-        if (query.To.HasValue)
-        {
-            endId = $"{query.To.Value.ToUnixTimeMilliseconds()}-0";
-        }
-
-        var entries = await db.StreamRangeAsync(streamKey, startId, endId).ConfigureAwait(false);
-
-        if (entries is null)
-        {
-            yield break;
-        }
-
-        foreach (var entry in entries)
+        while (true)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            var entries = await db.StreamRangeAsync(streamKey, startId, "+", pageSize)
+                .WaitAsync(cancellationToken).ConfigureAwait(false);
+            if (entries is not { Length: > 0 }) yield break;
 
-            var dataField = Array.Find(entry.Values, v => v.Name == "data");
-            if (dataField.Value.IsNullOrEmpty)
+            foreach (var entry in entries)
             {
-                continue;
+                cancellationToken.ThrowIfCancellationRequested();
+
+                var dataField = Array.Find(entry.Values, v => v.Name == "data");
+                if (dataField.Value.IsNullOrEmpty)
+                {
+                    continue;
+                }
+
+                RecordedRequest? request;
+                try
+                {
+                    request = JsonSerializer.Deserialize<RecordedRequest>(dataField.Value.ToString(), ReadJsonOptions);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    _logger.LogWarning(ex, "Failed to deserialize Redis stream entry {EntryId}, skipping", entry.Id);
+                    continue;
+                }
+
+                if (request is null)
+                {
+                    continue;
+                }
+
+                yield return request;
             }
 
-            RecordedRequest? request;
-            try
-            {
-                request = JsonSerializer.Deserialize<RecordedRequest>(dataField.Value.ToString(), ReadJsonOptions);
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                _logger.LogWarning(ex, "Failed to deserialize Redis stream entry {EntryId}, skipping", entry.Id);
-                continue;
-            }
-
-            if (request is null)
-            {
-                continue;
-            }
-
-            if (!MatchesQuery(request, query))
-            {
-                continue;
-            }
-
-            yield return request;
+            if (entries.Length < pageSize) yield break;
+            startId = $"({entries[^1].Id}";
         }
     }
 
@@ -130,16 +122,5 @@ public sealed class RedisSink : IRequestSink, IRequestSource
         }
 
         return $"{_options.KeyPrefix}:{_options.StreamKey}";
-    }
-
-    private static bool MatchesQuery(RecordedRequest request, RequestQuery query)
-    {
-        if (query.Methods is { Count: > 0 } &&
-            !query.Methods.Contains(request.Method, StringComparer.OrdinalIgnoreCase))
-        {
-            return false;
-        }
-
-        return true;
     }
 }

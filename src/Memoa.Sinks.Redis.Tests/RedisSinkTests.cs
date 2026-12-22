@@ -240,63 +240,24 @@ internal class RedisSinkTests
     }
 
     [Test]
-    public async Task ReadAsync_ShouldUseFromTime_AsStreamStartId()
+    public async Task ReadAsync_FiltersByCaptureTimeAndPathAcrossPages()
     {
-        // Arrange
-        var from = new DateTimeOffset(2026, 5, 1, 0, 0, 0, TimeSpan.Zero);
-        var expectedStartId = $"{from.ToUnixTimeMilliseconds()}-0";
-        var (sink, dbMock, _) = CreateSink();
-
-        dbMock
-            .Setup(d => d.StreamRangeAsync(
-                It.IsAny<RedisKey>(),
-                It.Is<RedisValue?>(v => v.HasValue && v.Value == expectedStartId),
-                It.IsAny<RedisValue?>(),
-                It.IsAny<int?>(),
-                It.IsAny<Order>(),
-                It.IsAny<CommandFlags>()))
-            .ReturnsAsync([])
-            .Verifiable();
-
-        // Act
-        var results = new List<RecordedRequest>();
-        await foreach (var r in sink.ReadAsync(new RequestQuery { From = from }, CancellationToken.None))
-        {
-            results.Add(r);
-        }
-
-        // Assert
-        dbMock.VerifyAll();
-    }
-
-    [Test]
-    public async Task ReadAsync_ShouldUseToTime_AsStreamEndId()
-    {
-        // Arrange
-        var to = new DateTimeOffset(2026, 5, 3, 12, 0, 0, TimeSpan.Zero);
-        var expectedEndId = $"{to.ToUnixTimeMilliseconds()}-0";
-        var (sink, dbMock, _) = CreateSink();
-
-        dbMock
-            .Setup(d => d.StreamRangeAsync(
-                It.IsAny<RedisKey>(),
-                It.IsAny<RedisValue?>(),
-                It.Is<RedisValue?>(v => v.HasValue && v.Value == expectedEndId),
-                It.IsAny<int?>(),
-                It.IsAny<Order>(),
-                It.IsAny<CommandFlags>()))
-            .ReturnsAsync([])
-            .Verifiable();
-
-        // Act
-        var results = new List<RecordedRequest>();
-        await foreach (var r in sink.ReadAsync(new RequestQuery { To = to }, CancellationToken.None))
-        {
-            results.Add(r);
-        }
-
-        // Assert
-        dbMock.VerifyAll();
+        var time = DateTimeOffset.UnixEpoch.AddDays(1);
+        var (sink, db, _) = CreateSink();
+        var page = Enumerable.Repeat(ToStreamEntry(CreateRequest(path: "/other", capturedAt: time)), 128).ToArray();
+        db.Setup(d => d.StreamRangeAsync(It.IsAny<RedisKey>(), "-", "+", 128, Order.Ascending, CommandFlags.None))
+            .ReturnsAsync(page);
+        db.Setup(d => d.StreamRangeAsync(It.IsAny<RedisKey>(), "(1-0", "+", 128, Order.Ascending, CommandFlags.None))
+            .ReturnsAsync([
+                ToStreamEntry(CreateRequest(path: "/orders/old", capturedAt: time.AddTicks(-1))),
+                ToStreamEntry(CreateRequest(path: "/orders/late", capturedAt: time.AddTicks(1))),
+                ToStreamEntry(CreateRequest(path: "/orders/ok", capturedAt: time)),
+                ToStreamEntry(CreateRequest(path: "/orders/extra", capturedAt: time))
+            ]);
+        var query = new RequestQuery { PathPattern = "/orders/*", From = time, To = time, Take = 1 };
+        var results = new List<string>();
+        await foreach (var request in sink.ReadAsync(query, CancellationToken.None)) results.Add(request.Path);
+        results.Should().Equal("/orders/ok");
     }
 
     [Test]
