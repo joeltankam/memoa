@@ -52,6 +52,29 @@ internal class MemoaMiddlewareTests
     }
 
     [Test]
+    public async Task HeaderOptOutAppliesToBothDirections()
+    {
+        var (host, client, sink) = await CreateTestHost(options =>
+        {
+            options.Capture.IncludeHeaders = false;
+            options.Capture.IncludeResponse = true;
+        }, ctx =>
+        {
+            ctx.Response.Headers["X-Private"] = "private";
+            return ctx.Response.WriteAsync("OK");
+        });
+        using (host)
+        using (client)
+        {
+            client.DefaultRequestHeaders.Add("X-Private", "private");
+            await client.GetAsync("/hello");
+            var capture = (RecordedRequest)sink.Invocations.Single().Arguments[0];
+            capture.Headers.Should().BeNull();
+            capture.Response!.Headers.Should().BeEmpty();
+        }
+    }
+
+    [Test]
     public async Task Middleware_ShouldCaptureGetRequest()
     {
         // Arrange

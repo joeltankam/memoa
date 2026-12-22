@@ -31,10 +31,4 @@ public sealed class MemoaFilterOptions
         "PATCH",
         "DELETE"
     ];
-
-    /// <summary>
-    /// Status code ranges to capture when response recording is enabled (e.g., "200-299", "500").
-    /// Empty means all status codes.
-    /// </summary>
-    public List<string> StatusCodeRanges { get; set; } = [];
 }

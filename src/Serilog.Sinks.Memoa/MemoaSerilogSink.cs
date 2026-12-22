@@ -10,6 +10,8 @@ namespace Serilog.Sinks.Memoa;
 /// </summary>
 public sealed class MemoaSerilogSink : IRequestSink
 {
+    private static readonly MessageTemplate Template =
+        new Serilog.Parsing.MessageTemplateParser().Parse("HTTP {Method} {Path} captured");
     private readonly ILogger _logger;
     private readonly MemoaSinkOptions _options;
 
@@ -39,12 +41,16 @@ public sealed class MemoaSerilogSink : IRequestSink
             new("RequestId", new ScalarValue(request.Id)),
             new("Method", new ScalarValue(request.Method)),
             new("Path", new ScalarValue(request.Path)),
-            new("QueryString", new ScalarValue(request.QueryString)),
             new("Scheme", new ScalarValue(request.Scheme)),
             new("Host", new ScalarValue(request.Host)),
             new("CapturedAtUtc", new ScalarValue(request.CapturedAtUtc)),
             new("CorrelationId", new ScalarValue(request.CorrelationId))
         };
+
+        if (_options.IncludeQueryString && request.QueryString is not null)
+        {
+            properties.Add(new("QueryString", new ScalarValue(request.QueryString)));
+        }
 
         if (request.Response is not null)
         {
@@ -83,15 +89,11 @@ public sealed class MemoaSerilogSink : IRequestSink
             properties.Add(new("ClientIp", new ScalarValue(request.ClientIp)));
         }
 
-        var messageTemplate = new Serilog.Parsing.MessageTemplateParser();
-
-        var template = messageTemplate.Parse("HTTP {Method} {Path} captured");
-
         return new LogEvent(
             request.CapturedAtUtc,
             _options.Level,
             exception: null,
-            template,
+            Template,
             properties);
     }
 

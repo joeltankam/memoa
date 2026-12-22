@@ -2,29 +2,27 @@ using Memoa;
 using Serilog;
 using Serilog.Sinks.Memoa;
 
-Log.Logger = new LoggerConfiguration()
+using var logger = new LoggerConfiguration()
+    .WriteTo.Sink(new SampleConsoleSink())
     .CreateLogger();
 
 var builder = WebApplication.CreateBuilder(args);
-
 builder.Services.AddMemoa(options =>
 {
-    options.Capture.IncludeBody = true;
+    options.Capture.IncludeBody = false;
+    options.Capture.IncludeHeaders = false;
+    options.Capture.IncludeQueryString = false;
     options.Capture.IncludeResponse = true;
-    options.Capture.IncludeResponseBody = true;
-})
-.WriteTo.Serilog(Log.Logger, opts =>
-{
-    opts.IncludeRequestBody = true;
-    opts.IncludeHeaders = true;
-    opts.MaxBodyLength = 8192;
-});
+}).WriteTo.Serilog(logger);
 
 var app = builder.Build();
-
 app.UseMemoa();
-
 app.MapGet("/", () => "Hello, World!");
-app.MapPost("/echo", (HttpRequest req) => Results.Ok(new { Message = "Echo" }));
+app.MapPost("/echo", () => Results.Ok(new { Message = "Echo" }));
+await app.RunAsync().ConfigureAwait(false);
 
-app.Run();
+internal sealed class SampleConsoleSink : Serilog.Core.ILogEventSink
+{
+    public void Emit(Serilog.Events.LogEvent logEvent) =>
+        Console.WriteLine($"{logEvent.RenderMessage()} · {logEvent.Properties["StatusCode"]}");
+}

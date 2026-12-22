@@ -6,7 +6,7 @@ namespace Memoa;
 public sealed class MemoaCaptureOptions
 {
     /// <summary>
-    /// Whether to capture request headers. Default: <c>true</c>.
+    /// Whether to capture request and response headers. Default: <c>true</c>.
     /// </summary>
     public bool IncludeHeaders { get; set; } = true;
 
@@ -46,7 +46,7 @@ public sealed class MemoaCaptureOptions
 
     /// <summary>
     /// Path globs for which both request and response bodies are omitted.
-    /// The default protects the replay job endpoint, which accepts credentials.
+    /// The default excludes the replay job endpoint.
     /// </summary>
     public List<string> BodyExcludePathPatterns { get; set; } = ["/replay/run", "/replay/run/"];
 

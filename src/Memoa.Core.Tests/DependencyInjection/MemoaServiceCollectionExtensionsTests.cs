@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Configuration;
 using Moq;
 using NUnit.Framework;
 
@@ -14,6 +15,24 @@ namespace Memoa.Tests;
 [TestFixture(TestOf = typeof(MemoaServiceCollectionExtensions))]
 internal class MemoaServiceCollectionExtensionsTests
 {
+    [Test]
+    public void ConfigurationNarrowsAllowedTrafficAndPreservesDefaultExclusions()
+    {
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Filters:PathIncludePatterns:0"] = "/orders/**",
+            ["Filters:Methods:0"] = "GET",
+            ["Capture:HeaderDenyList:0"] = "X-Internal"
+        }).Build();
+        var services = new ServiceCollection();
+        services.AddMemoa(config);
+        using var provider = services.BuildServiceProvider();
+        var options = provider.GetRequiredService<Microsoft.Extensions.Options.IOptions<MemoaOptions>>().Value;
+        options.Filters.PathIncludePatterns.Should().Equal("/orders/**");
+        options.Filters.Methods.Should().Equal("GET");
+        options.Capture.HeaderDenyList.Should().Contain("Authorization").And.Contain("X-Internal");
+    }
+
     [Test]
     public void AddMemoa_ShouldReturnBuilder()
     {

@@ -273,16 +273,9 @@ internal sealed class MemoaMiddleware
         double elapsedMs,
         MemoaCaptureOptions options)
     {
-        var responseHeaders = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase);
-        var headerFilter = new HeaderFilter(options.HeaderAllowList, options.HeaderDenyList);
-
-        foreach (var header in response.Headers)
-        {
-            if (headerFilter.ShouldInclude(header.Key))
-            {
-                responseHeaders[header.Key] = header.Value.Select(v => v ?? string.Empty).ToArray();
-            }
-        }
+        var responseHeaders = options.IncludeHeaders
+            ? CaptureHeaders(response.Headers, options)
+            : new Dictionary<string, string[]>();
 
         RecordedBody? responseBody = null;
         if (options.IncludeResponseBody && captureStream is not null)

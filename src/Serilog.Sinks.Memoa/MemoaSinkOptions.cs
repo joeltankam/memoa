@@ -15,9 +15,9 @@ public sealed class MemoaSinkOptions
 
     /// <summary>
     /// Whether to include the request body in the log event.
-    /// Default: <c>true</c>.
+    /// Default: <c>false</c>.
     /// </summary>
-    public bool IncludeRequestBody { get; set; } = true;
+    public bool IncludeRequestBody { get; set; }
 
     /// <summary>
     /// Whether to include the response body in the log event.
@@ -27,9 +27,12 @@ public sealed class MemoaSinkOptions
 
     /// <summary>
     /// Whether to include request headers in the log event.
-    /// Default: <c>true</c>.
+    /// Default: <c>false</c>.
     /// </summary>
-    public bool IncludeHeaders { get; set; } = true;
+    public bool IncludeHeaders { get; set; }
+
+    /// <summary>Include the captured query string. Disabled by default.</summary>
+    public bool IncludeQueryString { get; set; }
 
     /// <summary>
     /// Maximum body length (in characters) to include in log events.

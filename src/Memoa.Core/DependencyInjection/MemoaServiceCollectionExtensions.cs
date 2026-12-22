@@ -35,6 +35,20 @@ public static class MemoaServiceCollectionExtensions
     /// <returns>A builder for further Memoa configuration (e.g., registering sinks).</returns>
     public static IMemoaBuilder AddMemoa(this IServiceCollection services, IConfiguration configuration)
     {
+        // The configuration binder appends to initialized lists. An explicit
+        // allow list must narrow capture, even when the default is "/**".
+        services.Configure<MemoaOptions>(options =>
+        {
+            var filters = configuration.GetSection(nameof(MemoaOptions.Filters));
+            if (filters.GetSection(nameof(MemoaFilterOptions.Methods)).GetChildren().Any())
+            {
+                options.Filters.Methods.Clear();
+            }
+            if (filters.GetSection(nameof(MemoaFilterOptions.PathIncludePatterns)).GetChildren().Any())
+            {
+                options.Filters.PathIncludePatterns.Clear();
+            }
+        });
         services.Configure<MemoaOptions>(configuration);
         return AddCoreServices(services, configuration);
     }

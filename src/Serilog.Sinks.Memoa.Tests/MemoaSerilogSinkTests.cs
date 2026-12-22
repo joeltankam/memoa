@@ -44,6 +44,19 @@ public sealed class MemoaSerilogSinkTests
     }
 
     [Test]
+    public async Task SensitivePropertiesRequireOptIn()
+    {
+        var request = CreateRequest(body: "private");
+        await new MemoaSerilogSink(_logger).WriteAsync(request, CancellationToken.None);
+        _logEvents[0].Properties.Should().NotContainKey("Headers")
+            .And.NotContainKey("QueryString").And.NotContainKey("RequestBody");
+
+        var options = new MemoaSinkOptions { IncludeQueryString = true };
+        await new MemoaSerilogSink(_logger, options).WriteAsync(request, CancellationToken.None);
+        _logEvents[1].Properties.Should().ContainKey("QueryString");
+    }
+
+    [Test]
     public async Task WriteAsync_IncludesRequestBody_WhenEnabled()
     {
         var sink = new MemoaSerilogSink(_logger, new MemoaSinkOptions { IncludeRequestBody = true });
@@ -69,7 +82,7 @@ public sealed class MemoaSerilogSinkTests
     [Test]
     public async Task WriteAsync_TruncatesBody_WhenExceedingMaxLength()
     {
-        var sink = new MemoaSerilogSink(_logger, new MemoaSinkOptions { MaxBodyLength = 10 });
+        var sink = new MemoaSerilogSink(_logger, new MemoaSinkOptions { IncludeRequestBody = true, MaxBodyLength = 10 });
         var request = CreateRequest(body: "this is a very long body");
 
         await sink.WriteAsync(request, CancellationToken.None);
