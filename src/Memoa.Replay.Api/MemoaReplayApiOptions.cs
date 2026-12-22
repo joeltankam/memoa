@@ -62,4 +62,10 @@ public sealed class MemoaReplayApiOptions
 
     /// <summary>Maximum number of finished jobs kept in memory per instance.</summary>
     public int CompletedJobLimit { get; set; } = 100;
+
+    /// <summary>Maximum records returned by a listing or selected for one job.</summary>
+    public int MaxRecords { get; set; } = 100;
+
+    /// <summary>Maximum active replay jobs per process, including dry runs.</summary>
+    public int MaxConcurrentJobs { get; set; } = 2;
 }

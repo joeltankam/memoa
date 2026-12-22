@@ -96,7 +96,7 @@ internal class ReplayJobTrackerTests
         var (tracker, _) = CreateTracker();
 
         // Act
-        var info = tracker.StartJob(new ReplayRunRequest());
+        var info = tracker.TryStartJob(new ReplayRunRequest())!;
 
         // Assert
         info.Should().NotBeNull();
@@ -114,8 +114,8 @@ internal class ReplayJobTrackerTests
         var (tracker, _) = CreateTracker();
 
         // Act
-        var job1 = tracker.StartJob(new ReplayRunRequest());
-        var job2 = tracker.StartJob(new ReplayRunRequest());
+        var job1 = tracker.TryStartJob(new ReplayRunRequest())!;
+        var job2 = tracker.TryStartJob(new ReplayRunRequest())!;
 
         // Assert
         job1.JobId.Should().NotBe(job2.JobId);
@@ -144,7 +144,7 @@ internal class ReplayJobTrackerTests
     {
         // Arrange
         var (tracker, _) = CreateTracker();
-        var job = tracker.StartJob(new ReplayRunRequest());
+        var job = tracker.TryStartJob(new ReplayRunRequest())!;
 
         // Act — poll until job is known
         var result = tracker.GetJob(job.JobId);
@@ -172,7 +172,7 @@ internal class ReplayJobTrackerTests
         var (tracker, handler) = CreateTracker(requests: requests);
 
         // Act
-        var job = tracker.StartJob(new ReplayRunRequest());
+        var job = tracker.TryStartJob(new ReplayRunRequest())!;
         await WaitForJobAsync(tracker, job.JobId);
         var result = tracker.GetJob(job.JobId);
 
@@ -192,7 +192,7 @@ internal class ReplayJobTrackerTests
     public async Task ExecuteJob_EnforcesTakeWhenSourceIgnoresIt(int take)
     {
         var (tracker, handler) = CreateTracker(requests: [CreateRecordedRequest(), CreateRecordedRequest()]);
-        var job = tracker.StartJob(new ReplayRunRequest { Take = take });
+        var job = tracker.TryStartJob(new ReplayRunRequest { Take = take })!;
         await WaitForJobAsync(tracker, job.JobId);
         handler.CapturedRequests.Should().HaveCount(take);
         tracker.GetJob(job.JobId)!.Result!.Total.Should().Be(take);
@@ -206,7 +206,7 @@ internal class ReplayJobTrackerTests
             requests: [CreateRecordedRequest()]);
 
         // Act
-        var job = tracker.StartJob(new ReplayRunRequest { DryRun = true });
+        var job = tracker.TryStartJob(new ReplayRunRequest { DryRun = true })!;
         await WaitForJobAsync(tracker, job.JobId);
 
         // Assert — dry run sends nothing
@@ -215,11 +215,45 @@ internal class ReplayJobTrackerTests
     }
 
     [Test]
+    public async Task FailedSourceReleasesCapacityForNextJob()
+    {
+        static IEnumerable<RecordedRequest> Unavailable()
+        {
+            yield return CreateRecordedRequest();
+            throw new IOException("Storage unavailable");
+        }
+
+        var options = new MemoaReplayApiOptions { MaxConcurrentJobs = 1 };
+        var (tracker, _) = CreateTracker(options, Unavailable());
+        var failed = tracker.TryStartJob(new ReplayRunRequest { DryRun = true })!;
+        await WaitForJobAsync(tracker, failed.JobId);
+        tracker.GetJob(failed.JobId)!.Status.Should().Be("Failed");
+
+        var next = tracker.TryStartJob(new ReplayRunRequest { DryRun = true, Take = 0 })!;
+        await WaitForJobAsync(tracker, next.JobId);
+        tracker.GetJob(next.JobId)!.Status.Should().Be("Completed");
+    }
+
+    [Test]
+    public async Task ServerBoundsJobsEvenWhenTheSourceIgnoresTake()
+    {
+        var options = new MemoaReplayApiOptions { MaxRecords = 1, MaxConcurrentJobs = 1 };
+        var (tracker, _) = CreateTracker(options, [CreateRecordedRequest(), CreateRecordedRequest()]);
+        var job = tracker.TryStartJob(new ReplayRunRequest { DryRun = true })!;
+        await WaitForJobAsync(tracker, job.JobId);
+        tracker.GetJob(job.JobId)!.Result!.Total.Should().Be(1);
+
+        var next = tracker.TryStartJob(new ReplayRunRequest { DryRun = true })!;
+        await WaitForJobAsync(tracker, next.JobId);
+        tracker.GetJob(next.JobId)!.Status.Should().Be("Completed");
+    }
+
+    [Test]
     public async Task CompareStatusIncludesMismatchesInJobFailures()
     {
         var request = CreateRecordedRequest() with { Response = new() { StatusCode = 404, ElapsedMs = 5 } };
         var (tracker, handler) = CreateTracker(requests: [request]);
-        var job = tracker.StartJob(new ReplayRunRequest { CompareStatus = true });
+        var job = tracker.TryStartJob(new ReplayRunRequest { CompareStatus = true })!;
         await WaitForJobAsync(tracker, job.JobId);
 
         tracker.GetJob(job.JobId)!.Result!.Failed.Should().Be(1);
@@ -238,7 +272,7 @@ internal class ReplayJobTrackerTests
         var (tracker, handler) = CreateTracker(options: options, requests: [CreateRecordedRequest()]);
 
         // Act
-        var job = tracker.StartJob(new ReplayRunRequest());
+        var job = tracker.TryStartJob(new ReplayRunRequest())!;
         await WaitForJobAsync(tracker, job.JobId);
 
         // Assert
@@ -250,9 +284,9 @@ internal class ReplayJobTrackerTests
     public async Task CompletedJobsEvictOldestAndPublishResultTogether()
     {
         var (tracker, _) = CreateTracker(new MemoaReplayApiOptions { CompletedJobLimit = 1 });
-        var first = tracker.StartJob(new ReplayRunRequest { DryRun = true });
+        var first = tracker.TryStartJob(new ReplayRunRequest { DryRun = true })!;
         await WaitForJobAsync(tracker, first.JobId);
-        var second = tracker.StartJob(new ReplayRunRequest { DryRun = true });
+        var second = tracker.TryStartJob(new ReplayRunRequest { DryRun = true })!;
         await WaitForJobAsync(tracker, second.JobId);
 
         tracker.GetJob(first.JobId).Should().BeNull();

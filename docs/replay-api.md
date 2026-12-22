@@ -33,6 +33,8 @@ builder.Services.AddMemoaReplay(options =>
     options.TargetBaseUrl = builder.Configuration["ReplayTarget"];
     options.MaxParallelism = 4;
     options.CompletedJobLimit = 100;
+    options.MaxRecords = 100;
+    options.MaxConcurrentJobs = 2;
 });
 
 var app = builder.Build();
@@ -66,12 +68,25 @@ curl -i -H "X-Api-Key: $ReplayKey" -H 'Content-Type: application/json' \
 | Endpoint | Result |
 | --- | --- |
 | `GET /replay` | Full recordings, up to 100 by default. Accepts `from`, `to`, `path`, comma-separated `methods` and `take`. |
-| `POST /replay/run` | HTTP 202 with a job ID and a `Location` header. |
+| `POST /replay/run` | HTTP 202 with a job ID and a `Location` header. HTTP 429 when all job slots are occupied. |
 | `GET /replay/jobs/{id}` | Current status, timestamps and final counts if completed. Unknown or evicted IDs return 404. |
 | `POST /replay/jobs/{id}/cancel` | Requests cancellation. Returns 404 if the job is absent or no longer cancellable. |
 
 Time bounds are inclusive. Use ISO 8601 UTC timestamps. A negative limit,
 reversed range or unknown job field returns 400. Zero selects nothing.
+
+## Bound memory and concurrency
+
+`MaxRecords` limits both listings and replay selections to 100 recordings by
+default. A larger `take` returns 400. Without `take`, listings use the smaller
+of 100 and `MaxRecords`, while jobs use `MaxRecords`. Record counts do not
+limit bytes. Budget for captured request and response bodies.
+
+`MaxConcurrentJobs` defaults to two active jobs per server process, including
+dry runs. Additional runs receive 429 without entering a queue. Wait for a job
+to finish before resubmitting. A cancellation frees its slot once the job has
+stopped. Host shutdown also requests cancellation. `MaxParallelism` applies
+separately to each job. All three settings must be positive.
 
 ## Run a live job
 
@@ -84,7 +99,7 @@ configured, only `dryRun: true` is allowed. Live replay is the default when
 | JSON field | Behavior |
 | --- | --- |
 | `from`, `to`, `methods`, `pathPattern` | Filter by capture time, method array and [glob](filtering.md). |
-| `take` | Limit the selection before sorting. Set a limit because jobs buffer the selection in memory. |
+| `take` | Limit the selection before sorting. Defaults to `MaxRecords`. |
 | `deduplicateById` | Keep the first occurrence of each request ID within the selection. Defaults to false. |
 | `timelineMode` | `0` for concurrent dispatch or `1` for relative, sequential timing. Defaults to the server's `DefaultTimelineMode`, initially `0`. |
 | `parallelism` | Positive worker count, default 1, capped at `MaxParallelism` (default 10). Use 1 for relative timing. |

@@ -22,7 +22,7 @@ internal class MemoaApiKeyEndpointFilterTests
     // ── Helpers ───────────────────────────────────────────────────────────────
 
     private static async Task<(IHost Host, HttpClient Client)> CreateTestHost(
-        Action<MemoaReplayApiOptions>? configureOptions = null)
+        Action<MemoaReplayApiOptions>? configureOptions = null, IRequestSource? source = null)
     {
         var sourceMock = new Mock<IRequestSource>(MockBehavior.Strict);
         sourceMock
@@ -37,7 +37,7 @@ internal class MemoaApiKeyEndpointFilterTests
                     .ConfigureServices(services =>
                     {
                         services.AddRouting();
-                        services.AddSingleton(sourceMock.Object);
+                        services.AddSingleton(source ?? sourceMock.Object);
 
                         services.AddMemoaReplay(opts =>
                         {
@@ -66,6 +66,85 @@ internal class MemoaApiKeyEndpointFilterTests
     }
 
     // ── Tests ─────────────────────────────────────────────────────────────────
+
+    [Test]
+    public async Task ListAndRunRejectOversizedSelections()
+    {
+        var (host, client) = await CreateTestHost(options => options.MaxRecords = 2);
+        using (host)
+        using (client)
+        {
+            var list = await client.GetAsync("/replay?take=3");
+            list.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+            var run = await client.PostAsJsonAsync("/replay/run", new { take = 3, dryRun = true });
+            run.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+            var allowed = await client.PostAsJsonAsync("/replay/run", new { take = 2, dryRun = true });
+            allowed.StatusCode.Should().Be(HttpStatusCode.Accepted);
+        }
+    }
+
+    [Test]
+    public async Task BusyServerReturns429AndReleasesCapacityAfterCancellation()
+    {
+        var source = new BlockingSource();
+        var (host, client) = await CreateTestHost(options => options.MaxConcurrentJobs = 1, source);
+        using (host)
+        using (client)
+        {
+            var first = await client.PostAsJsonAsync("/replay/run", new { dryRun = true });
+            first.StatusCode.Should().Be(HttpStatusCode.Accepted);
+            await source.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            var busy = await client.PostAsJsonAsync("/replay/run", new { dryRun = true });
+            busy.StatusCode.Should().Be(HttpStatusCode.TooManyRequests);
+
+            var location = first.Headers.Location!;
+            var cancel = await client.PostAsync($"{location}/cancel", null);
+            cancel.StatusCode.Should().Be(HttpStatusCode.OK);
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            while ((await client.GetFromJsonAsync<ReplayJobInfo>(location, timeout.Token))!.Status == "Running")
+                await Task.Delay(10, timeout.Token);
+
+            var replacement = await client.PostAsJsonAsync("/replay/run", new { take = 0, dryRun = true });
+            replacement.StatusCode.Should().Be(HttpStatusCode.Accepted);
+        }
+    }
+
+    [Test]
+    public async Task HostShutdownCancelsSourceRead()
+    {
+        var source = new BlockingSource();
+        var (host, client) = await CreateTestHost(source: source);
+        using (host)
+        using (client)
+        {
+            var first = await client.PostAsJsonAsync("/replay/run", new { dryRun = true });
+            first.StatusCode.Should().Be(HttpStatusCode.Accepted);
+            await source.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await host.StopAsync();
+            await source.Stopped.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        }
+    }
+
+    private sealed class BlockingSource : IRequestSource
+    {
+        public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource Stopped { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public async IAsyncEnumerable<RecordedRequest> ReadAsync(RequestQuery query,
+            [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
+        {
+            Started.TrySetResult();
+            try
+            {
+                await Task.Delay(Timeout.Infinite, cancellationToken);
+            }
+            finally
+            {
+                Stopped.TrySetResult();
+            }
+            yield break;
+        }
+    }
 
     [TestCase("take=-1")]
     [TestCase("take=many")]

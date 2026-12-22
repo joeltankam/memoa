@@ -25,6 +25,7 @@ public static class MemoaReplayEndpointRouteBuilderExtensions
         configure?.Invoke(options);
 
         if (options.CompletedJobLimit < 1 || options.MaxParallelism < 1 ||
+            options.MaxRecords < 1 || options.MaxConcurrentJobs < 1 ||
             !Enum.IsDefined(options.DefaultTimelineMode))
         {
             throw new InvalidOperationException("Invalid replay job limits or default timeline mode.");
@@ -64,6 +65,12 @@ public static class MemoaReplayEndpointRouteBuilderExtensions
         HttpContext context, DateTimeOffset? from, DateTimeOffset? to,
         string? path, string? methods, int? take)
     {
+        var options = context.RequestServices.GetRequiredService<MemoaReplayApiOptions>();
+        if (take > options.MaxRecords)
+        {
+            return Results.BadRequest($"take cannot exceed {options.MaxRecords} records.");
+        }
+
         if (from > to || take < 0)
         {
             return Results.BadRequest("Use an ordered time range and a non-negative take.");
@@ -82,7 +89,7 @@ public static class MemoaReplayEndpointRouteBuilderExtensions
             To = to,
             PathPattern = path,
             Methods = methods?.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
-            Take = take ?? 100
+            Take = take ?? Math.Min(100, options.MaxRecords)
         };
 
         await foreach (var request in source.ReadAsync(query, context.RequestAborted).ConfigureAwait(false))
@@ -105,6 +112,11 @@ public static class MemoaReplayEndpointRouteBuilderExtensions
             return Results.BadRequest("Use an ordered time range and a non-negative take.");
         }
 
+        if (request.Take > options.MaxRecords)
+        {
+            return Results.BadRequest($"take cannot exceed {options.MaxRecords} records.");
+        }
+
         var mode = request.TimelineMode ?? options.DefaultTimelineMode;
         if (!Enum.IsDefined(mode) || request.Parallelism < 1 ||
             (mode == TimelineMode.Relative && request.Parallelism > 1))
@@ -119,7 +131,12 @@ public static class MemoaReplayEndpointRouteBuilderExtensions
 
         var prefix = options.RoutePrefix.TrimEnd('/');
         var tracker = context.RequestServices.GetRequiredService<ReplayJobTracker>();
-        var jobInfo = tracker.StartJob(request);
+        var jobInfo = tracker.TryStartJob(request);
+        if (jobInfo is null)
+        {
+            return Results.StatusCode(StatusCodes.Status429TooManyRequests);
+        }
+
         return Results.Accepted($"{prefix}/jobs/{jobInfo.JobId}", jobInfo);
     }
 

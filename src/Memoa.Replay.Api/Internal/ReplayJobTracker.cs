@@ -1,12 +1,14 @@
-using System.Collections.Concurrent;
 using Memoa.Replay;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
 namespace Memoa.Replay.Api.Internal;
 
 internal sealed class ReplayJobTracker
 {
-    private readonly ConcurrentDictionary<Guid, ReplayJobState> _jobs = new();
+    private readonly object _gate = new();
+    private readonly Dictionary<Guid, ReplayJobState> _jobs = new();
+    private readonly CancellationToken _stopping;
     private readonly Queue<Guid> _completed = new();
     private readonly IHttpClientFactory _httpClientFactory;
     private readonly IRequestSource _requestSource;
@@ -18,8 +20,10 @@ internal sealed class ReplayJobTracker
         IHttpClientFactory httpClientFactory,
         IRequestSource requestSource,
         MemoaReplayApiOptions options,
-        ILoggerFactory loggerFactory)
+        ILoggerFactory loggerFactory,
+        IHostApplicationLifetime? lifetime = null)
     {
+        _stopping = lifetime?.ApplicationStopping ?? CancellationToken.None;
         _httpClientFactory = httpClientFactory;
         _requestSource = requestSource;
         _options = options;
@@ -27,30 +31,48 @@ internal sealed class ReplayJobTracker
         _logger = loggerFactory.CreateLogger<ReplayJobTracker>();
     }
 
-    public ReplayJobInfo StartJob(ReplayRunRequest request)
+    public ReplayJobInfo? TryStartJob(ReplayRunRequest request)
     {
+        ReplayJobState state;
         var initial = new ReplayJobInfo
         {
             JobId = Guid.NewGuid(),
             Status = "Running",
             StartedAtUtc = DateTimeOffset.UtcNow
         };
-        var state = new ReplayJobState(initial);
-        _jobs[initial.JobId] = state;
+
+        // Reserve capacity before scheduling work. Completed jobs are retained
+        // for inspection but never occupy an active slot.
+        lock (_gate)
+        {
+            if (_jobs.Count - _completed.Count >= _options.MaxConcurrentJobs || _stopping.IsCancellationRequested)
+                return null;
+
+            state = new ReplayJobState(initial, _stopping);
+            _jobs.Add(initial.JobId, state);
+        }
+
         _ = Task.Run(() => ExecuteJobAsync(state, request));
         return initial;
     }
 
-    public ReplayJobInfo? GetJob(Guid jobId) =>
-        _jobs.TryGetValue(jobId, out var state) ? state.Snapshot : null;
+    public ReplayJobInfo? GetJob(Guid jobId)
+    {
+        lock (_gate)
+        {
+            return _jobs.TryGetValue(jobId, out var state) ? state.Snapshot : null;
+        }
+    }
 
     public bool CancelJob(Guid jobId)
     {
-        if (!_jobs.TryGetValue(jobId, out var state))
+        ReplayJobState? state;
+        lock (_gate)
         {
-            return false;
+            if (!_jobs.TryGetValue(jobId, out state)) return false;
         }
 
+        // Cancellation can invoke callbacks. Never run these under the registry lock.
         lock (state)
         {
             if (state.Snapshot.Status != "Running" || state.CancellationSource.IsCancellationRequested)
@@ -67,8 +89,12 @@ internal sealed class ReplayJobTracker
     {
         var jobId = state.Snapshot.JobId;
         var cancellationToken = state.CancellationSource.Token;
+        ReplayResult? result = null;
+        var status = "Failed";
         try
         {
+            cancellationToken.ThrowIfCancellationRequested();
+            var take = Math.Min(request.Take ?? _options.MaxRecords, _options.MaxRecords);
             var targetBaseUrl = _options.TargetBaseUrl;
             using var httpClient = _httpClientFactory.CreateClient("MemoaReplay");
             if (!string.IsNullOrEmpty(targetBaseUrl))
@@ -82,7 +108,7 @@ internal sealed class ReplayJobTracker
             var replayOptions = new ReplayOptions
             {
                 Mode = timelineMode,
-                MaxRequests = request.Take,
+                MaxRequests = take,
                 DeduplicateById = request.DeduplicateById,
                 CompareStatus = request.CompareStatus,
                 Parallelism = parallelism,
@@ -100,27 +126,30 @@ internal sealed class ReplayJobTracker
                 To = request.To,
                 PathPattern = request.PathPattern,
                 Methods = request.Methods,
-                Take = request.Take
+                Take = take
             };
 
-            var result = await replayer.ReplayAsync(
+            result = await replayer.ReplayAsync(
                 _requestSource.ReadAsync(query, cancellationToken),
                 onOutcome: null,
                 cancellationToken).ConfigureAwait(false);
 
-            Finish(state, "Completed", result);
+            status = "Completed";
             _logger.LogInformation("Replay job {JobId} completed: {Total} total, {Succeeded} succeeded, {Failed} failed",
                 jobId, result.Total, result.Succeeded, result.Failed);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            Finish(state, "Cancelled");
+            status = "Cancelled";
             _logger.LogInformation("Replay job {JobId} was cancelled", jobId);
         }
         catch (Exception ex)
         {
-            Finish(state, "Failed");
             _logger.LogError(ex, "Replay job {JobId} failed", jobId);
+        }
+        finally
+        {
+            Finish(state, status, result);
         }
     }
 
@@ -138,21 +167,21 @@ internal sealed class ReplayJobTracker
                 Result = result
             };
             state.CancellationSource.Dispose();
-            lock (_completed)
+            lock (_gate)
             {
                 _completed.Enqueue(initial.JobId);
                 while (_completed.Count > _options.CompletedJobLimit)
                 {
-                    _jobs.TryRemove(_completed.Dequeue(), out _);
+                    _jobs.Remove(_completed.Dequeue());
                 }
                 state.Snapshot = final;
             }
         }
     }
 
-    private sealed class ReplayJobState(ReplayJobInfo initial)
+    private sealed class ReplayJobState(ReplayJobInfo initial, CancellationToken stopping)
     {
-        public volatile ReplayJobInfo Snapshot = initial;
-        public CancellationTokenSource CancellationSource { get; } = new();
+        public ReplayJobInfo Snapshot { get; set; } = initial;
+        public CancellationTokenSource CancellationSource { get; } = CancellationTokenSource.CreateLinkedTokenSource(stopping);
     }
 }
