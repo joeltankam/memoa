@@ -6,8 +6,11 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Memoa.Replay.Cli.Sources;
 
-internal sealed class AmazonS3SourceProvider : IReplaySourceProvider
+internal sealed class AmazonS3SourceProvider : IReplaySourceProvider, IDisposable
 {
+    private AmazonS3Client? _client;
+    public void Dispose() => _client?.Dispose();
+
     private readonly Option<string?> _bucket = new("--bucket") { Description = "S3 bucket name (source=s3)." };
     private readonly Option<string?> _region = new("--region") { Description = "AWS region (source=s3)." };
     private readonly Option<string?> _serviceUrl = new("--service-url") { Description = "S3-compatible service URL (source=s3)." };
@@ -47,7 +50,7 @@ internal sealed class AmazonS3SourceProvider : IReplaySourceProvider
             s3Config.RegionEndpoint = RegionEndpoint.GetBySystemName(region);
         }
 
-        var s3Client = new AmazonS3Client(s3Config);
-        return new AmazonS3Sink(s3Client, options, NullLogger<AmazonS3Sink>.Instance);
+        _client = new AmazonS3Client(s3Config);
+        return new AmazonS3Sink(_client, options, NullLogger<AmazonS3Sink>.Instance);
     }
 }

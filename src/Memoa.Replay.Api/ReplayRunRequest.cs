@@ -34,6 +34,11 @@ public sealed class ReplayRunRequest
     public int? Take { get; set; }
 
     /// <summary>
+    /// Skip duplicate request IDs within the selected records.
+    /// </summary>
+    public bool DeduplicateById { get; set; }
+
+    /// <summary>
     /// Timeline mode override. When <c>null</c>, uses the server default.
     /// </summary>
     public TimelineMode? TimelineMode { get; set; }

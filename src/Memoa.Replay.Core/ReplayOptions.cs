@@ -11,6 +11,11 @@ public sealed class ReplayOptions
     public int? MaxRequests { get; set; }
 
     /// <summary>
+    /// Keep only the first occurrence of each request ID within the selected records.
+    /// </summary>
+    public bool DeduplicateById { get; set; }
+
+    /// <summary>
     /// The timeline mode controlling inter-request timing.
     /// Default: <see cref="TimelineMode.None"/>.
     /// </summary>

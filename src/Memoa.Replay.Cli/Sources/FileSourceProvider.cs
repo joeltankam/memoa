@@ -21,6 +21,7 @@ internal sealed class FileSourceProvider : IReplaySourceProvider
         var directory = parseResult.GetValue(_directory)
             ?? throw new InvalidOperationException("--directory is required for source=file.");
 
+        if (!Directory.Exists(directory)) throw new DirectoryNotFoundException("Capture directory does not exist.");
         var options = new FileSinkOptions { OutputDirectory = directory };
         return new FileSink(options, NullLogger<FileSink>.Instance);
     }

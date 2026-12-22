@@ -16,6 +16,8 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="../Memoa.Sinks.Sqlite/Memoa.Sinks.Sqlite.csproj" />
+    <ProjectReference Include="../Memoa.Sinks.PostgreSql/Memoa.Sinks.PostgreSql.csproj" />
     <ProjectReference Include="..\Memoa.Core\Memoa.Core.csproj" />
     <ProjectReference Include="..\Memoa.Replay.Core\Memoa.Replay.Core.csproj" />
     <ProjectReference Include="..\Memoa.Sinks.AmazonS3\Memoa.Sinks.AmazonS3.csproj" />

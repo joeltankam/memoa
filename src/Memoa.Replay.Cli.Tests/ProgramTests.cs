@@ -1,55 +1,78 @@
 using FluentAssertions;
+using Memoa.Sinks.Sqlite;
 using NUnit.Framework;
 
 namespace Memoa.Replay.Cli.Tests;
 
-[TestFixture(TestOf = typeof(Program))]
+[TestFixture, NonParallelizable]
 internal class ProgramTests
 {
-    [Test]
-    public async Task Main_ShouldReturnNonZero_WhenRequiredOptionsAreMissing()
+    [TestCase("--help", "preview", "run")]
+    [TestCase("sources", "sqlite", "postgres")]
+    [TestCase("preview file --help", "--directory", "--take")]
+    [TestCase("run azure --help", "--target", "--connection-string")]
+    [TestCase("run redis --help", "--redis-connection", "--timeline")]
+    [TestCase("run s3 --help", "--bucket", "--deduplicate")]
+    public async Task Help_DescribesOnlyRelevantOptions(string args, string first, string second)
     {
-        var exitCode = await Program.Main([]);
+        var (code, output) = await InvokeAsync(args.Split(' '));
+        code.Should().Be(0);
+        output.Should().Contain(first).And.Contain(second);
+        if (args.StartsWith("preview", StringComparison.Ordinal))
+            output.Should().NotContain("--target").And.NotContain("--auth-token").And.NotContain("--bucket");
+    }
 
-        exitCode.Should().NotBe(0);
+    [TestCase("preview file --directory . --take -1")]
+    [TestCase("preview file --directory . --target http://localhost")]
+    [TestCase("run file --directory .")]
+    [TestCase("run file --directory . --target file:///tmp")]
+    [TestCase("run file --directory . --target http://localhost --timeline unknown")]
+    [TestCase("run file --directory . --target http://localhost --parallelism 0")]
+    [TestCase("run file --directory . --target http://localhost --auth-header invalid")]
+    [TestCase("run file --directory . --target http://localhost --auth-oauth-client-id incomplete")]
+    [TestCase("run file --directory . --target http://localhost --auth-header X-Key:test --auth-token token")]
+    [TestCase("--source file --directory . --target http://localhost")]
+    public async Task RejectsInvalidCommands(string args)
+    {
+        var (code, _) = await InvokeAsync(args.Split(' '));
+        code.Should().NotBe(0);
     }
 
     [Test]
-    public async Task Main_RejectsNegativeTake()
+    public async Task Preview_ReadsSqliteWithoutATarget()
     {
-        var exitCode = await Program.Main(["--source", "file", "--directory", "unused",
-            "--target", "http://localhost", "--take", "-1", "--dry-run"]);
-        exitCode.Should().NotBe(0);
-    }
-
-    [Test]
-    public async Task Main_ShouldShowHelp_WhenHelpFlagIsUsed()
-    {
-        var originalOut = Console.Out;
-        using var sw = new StringWriter();
-        Console.SetOut(sw);
-
+        var path = Path.Combine(Path.GetTempPath(), $"memoa-{Guid.NewGuid():N}.db");
         try
         {
-            var exitCode = await Program.Main(["--help"]);
-
-            exitCode.Should().Be(0);
-            var output = sw.ToString();
-            output.Should().Contain("--source");
-            output.Should().Contain("--target");
-            output.Should().Contain("--timeline");
-            output.Should().Contain("--take");
-            output.Should().Contain("--dry-run");
-            output.Should().Contain("--auth-token");
-            output.Should().Contain("--auth-header");
-            output.Should().Contain("--connection-string");
-            output.Should().Contain("--directory");
-            output.Should().Contain("--bucket");
-            output.Should().Contain("--redis-connection");
+            using var sink = new SqliteSink($"Data Source={path};Pooling=False");
+            await sink.WriteAsync(new RecordedRequest
+            {
+                Id = Guid.NewGuid(), CapturedAtUtc = DateTimeOffset.UtcNow, Method = "POST",
+                Scheme = "https", Host = "localhost", Path = "/hello", Protocol = "HTTP/2"
+            }, CancellationToken.None);
+            var (code, output) = await InvokeAsync(["preview", "sqlite", "--database", path, "--methods", "GET", "POST"]);
+            code.Should().Be(0);
+            output.Should().Contain("[PREVIEW] POST /hello");
         }
         finally
         {
-            Console.SetOut(originalOut);
+            System.IO.File.Delete(path);
+        }
+    }
+
+    private static async Task<(int Code, string Output)> InvokeAsync(string[] args)
+    {
+        var original = Console.Out;
+        using var output = new StringWriter();
+        Console.SetOut(output);
+        try
+        {
+            var code = await Program.Main(args);
+            return (code, output.ToString());
+        }
+        finally
+        {
+            Console.SetOut(original);
         }
     }
 }

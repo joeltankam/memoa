@@ -5,8 +5,11 @@ using StackExchange.Redis;
 
 namespace Memoa.Replay.Cli.Sources;
 
-internal sealed class RedisSourceProvider : IReplaySourceProvider
+internal sealed class RedisSourceProvider : IReplaySourceProvider, IDisposable
 {
+    private ConnectionMultiplexer? _connection;
+    public void Dispose() => _connection?.Dispose();
+
     private readonly Option<string?> _redisConnection = new("--redis-connection") { Description = "Redis connection string (source=redis)." };
     private readonly Option<string> _streamKey = new("--stream-key") { Description = "Redis stream key (source=redis).", DefaultValueFactory = _ => "memoa:requests" };
 
@@ -31,7 +34,7 @@ internal sealed class RedisSourceProvider : IReplaySourceProvider
             StreamKey = streamKey
         };
 
-        var multiplexer = ConnectionMultiplexer.Connect(redisConnection);
-        return new RedisSink(multiplexer, options, NullLogger<RedisSink>.Instance);
+        _connection = ConnectionMultiplexer.Connect(redisConnection);
+        return new RedisSink(_connection, options, NullLogger<RedisSink>.Instance);
     }
 }

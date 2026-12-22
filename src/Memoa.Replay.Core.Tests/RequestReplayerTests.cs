@@ -91,6 +91,20 @@ internal class RequestReplayerTests
 
     // ── Empty source ──────────────────────────────────────────────────────────
 
+    [TestCase(true, 1)]
+    [TestCase(false, 2)]
+    public async Task Deduplication_UsesSourceOrderWithinTheReadLimit(bool enabled, int expected)
+    {
+        var record = CreateRequest(path: "/first");
+        var handler = new FakeHttpMessageHandler();
+        using var sut = CreateReplayer(handler, new ReplayOptions { MaxRequests = 2, DeduplicateById = enabled });
+        var result = await sut.ReplayAsync(ToAsyncEnumerable([
+            record, record with { Path = "/copy" }, CreateRequest(path: "/beyond-limit")
+        ]), null, CancellationToken.None);
+        result.Total.Should().Be(expected);
+        if (enabled) handler.CapturedRequests.Single().RequestUri!.AbsolutePath.Should().Be("/first");
+    }
+
     [Test]
     public async Task ReplayAsync_StopsReadingBeforeSortingTheSelectedRecords()
     {

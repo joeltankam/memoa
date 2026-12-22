@@ -34,13 +34,13 @@ In a second terminal at the repository root, send a request and preview its repl
 
 ```bash
 curl http://127.0.0.1:5080/hello
-dotnet run -f net10.0 --project src/Memoa.Replay.Cli -- --source file --directory samples/Memoa.Sample.Local/captures --target http://127.0.0.1:5080 --take 1 --dry-run
+dotnet run -f net10.0 --project src/Memoa.Replay.Cli -- preview file --directory samples/Memoa.Sample.Local/captures --take 1
 ```
 
 ```text
-[DRY-RUN] GET /hello
+[PREVIEW] GET /hello
 
-Replay complete: 1 total, 1 succeeded, 0 failed
+Preview complete: 1 total, 1 succeeded, 0 failed
 ```
 
 `--take 1` selects the first matching recording in source order. The preview sends no traffic. Use an isolated target for live replay.
