@@ -154,6 +154,32 @@ internal class RedisSinkTests
     // ── ReadAsync ─────────────────────────────────────────────────────────────
 
     [Test]
+    [Category("Redis")]
+    public async Task Redis_RoundTripsBeyondTheFirstPage()
+    {
+        var connection = Environment.GetEnvironmentVariable("MEMOA_REDIS");
+        if (string.IsNullOrEmpty(connection)) Assert.Ignore("Set MEMOA_REDIS to a disposable server.");
+        using var redis = await ConnectionMultiplexer.ConnectAsync(connection!);
+        var key = $"memoa:test:{Guid.NewGuid():N}";
+        var sink = new RedisSink(redis, new RedisSinkOptions { StreamKey = key }, NullLogger<RedisSink>.Instance);
+        try
+        {
+            for (var i = 0; i < 129; i++)
+            {
+                await sink.WriteAsync(CreateRequest(path: $"/page/{i}"), CancellationToken.None);
+            }
+            var matches = new List<string>();
+            var query = new RequestQuery { PathPattern = "/page/128", Take = 1 };
+            await foreach (var request in sink.ReadAsync(query, CancellationToken.None)) matches.Add(request.Path);
+            matches.Should().Equal("/page/128");
+        }
+        finally
+        {
+            await redis.GetDatabase().KeyDeleteAsync(key);
+        }
+    }
+
+    [Test]
     public async Task ReadAsync_ShouldReturnEmpty_WhenStreamRangeReturnsNull()
     {
         // Arrange

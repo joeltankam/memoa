@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFrameworks>$(MemoaLibraryTargetFrameworks)</TargetFrameworks>
+    <IsPackable>true</IsPackable>
+    <Description>SQLite storage and replay for Memoa HTTP recordings.</Description>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Memoa.Core/Memoa.Core.csproj" />
+    <PackageReference Include="Microsoft.Data.Sqlite" />
+    <Compile Include="../Shared/RecordingStore.cs" Link="Internal/RecordingStore.cs" />
+  </ItemGroup>
+</Project>

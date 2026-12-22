@@ -31,6 +31,8 @@
     <IsTestProject>false</IsTestProject>
     <IsTestProject Condition="$(MSBuildProjectName.EndsWith('Tests'))">true</IsTestProject>
     <TargetFrameworks Condition="$(IsTestProject)">$(MemoaLibraryTargetFrameworks)</TargetFrameworks>
+    <!-- The integration suites share their disposable databases across runtimes. -->
+    <TestTfmsInParallel Condition="$(IsTestProject)">false</TestTfmsInParallel>
     <RunSettingsFilePath Condition="$(IsTestProject)">$(RepositoryRoot)\build\Config\Tests.runsettings</RunSettingsFilePath>
   </PropertyGroup>
 

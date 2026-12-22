@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="NUnit" />
+    <PackageReference Include="FluentAssertions" />
+    <ProjectReference Include="../Memoa.Sinks.Sqlite/Memoa.Sinks.Sqlite.csproj" />
+    <ProjectReference Include="../Memoa.Sinks.PostgreSql/Memoa.Sinks.PostgreSql.csproj" />
+  </ItemGroup>
+</Project>
