@@ -6,8 +6,8 @@ Serilog emits structured events for logging only.
 | Destination | Use it for | CLI source | Retention |
 | --- | --- | --- | --- |
 | [Files](file.md) | Local debugging and individual JSON recordings | `file` | Rotate directories |
-| [SQLite](sql.md#sqlite) | A portable database on one host | `sqlite` | Prune by capture time |
-| [PostgreSQL](sql.md#postgresql) | Shared, indexed storage | `postgres` | Prune by capture time |
+| [SQLite](sql.md#sqlite) | A portable database on one host | `sqlite` | [Prune by capture time](sql.md#expire-old-recordings) |
+| [PostgreSQL](sql.md#postgresql) | Shared, indexed storage | `postgres` | [Prune by capture time](sql.md#expire-old-recordings) |
 | [Azure Blob](azure-blob-storage.md) | Object storage on Azure | `azure` | Container lifecycle policy |
 | [Amazon S3](amazon-s3.md) | S3 and compatible services | `s3` | Bucket lifecycle policy |
 | [Redis Streams](redis.md) | A rolling window of recent traffic | `redis` | Approximate stream length |

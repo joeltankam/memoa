@@ -82,6 +82,37 @@ internal sealed class RecordingStore(Func<DbConnection> connect, bool createTabl
         }
     }
 
+    public async Task<int> PruneAsync(DateTimeOffset before, int limit, bool apply, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        ArgumentOutOfRangeException.ThrowIfLessThan(limit, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(limit, 10_000);
+        if (before > DateTimeOffset.UtcNow)
+            throw new ArgumentOutOfRangeException(nameof(before), "Cutoff cannot be in the future.");
+
+        // One statement per batch. Do not fetch payloads, create the schema or
+        // hold a transaction open between a preview and a later deletion.
+        const string candidates = """
+            SELECT id FROM memoa_requests
+            WHERE captured_ticks < @before
+            ORDER BY captured_ticks, id
+            LIMIT @limit
+            """;
+        using var connection = connect();
+        await connection.OpenAsync(token).ConfigureAwait(false);
+        using var command = connection.CreateCommand();
+        Add(command, "before", before.UtcTicks);
+        Add(command, "limit", limit);
+        if (!apply)
+        {
+            command.CommandText = $"SELECT COUNT(*) FROM ({candidates}) AS batch";
+            return Convert.ToInt32(await command.ExecuteScalarAsync(token).ConfigureAwait(false));
+        }
+
+        command.CommandText = $"DELETE FROM memoa_requests WHERE captured_ticks < @before AND id IN ({candidates})";
+        return await command.ExecuteNonQueryAsync(token).ConfigureAwait(false);
+    }
+
     public void Dispose() => _schemaLock.Dispose();
 
     private static void Add(DbCommand command, string name, object value)

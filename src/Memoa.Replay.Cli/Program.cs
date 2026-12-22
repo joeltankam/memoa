@@ -8,7 +8,7 @@ public static class Program
 {
     public static Task<int> Main(string[] args)
     {
-        var root = new RootCommand("Inspect and replay HTTP requests recorded by Memoa.");
+        var root = new RootCommand("Inspect, replay and manage HTTP requests recorded by Memoa.");
         var preview = new Command("preview", "List matching recordings without sending requests.");
         var run = new Command("run", "Send matching recordings to a test origin.");
         var sources = new Command("sources", "Show available storage backends.");
@@ -21,6 +21,7 @@ public static class Program
         root.Add(preview);
         root.Add(run);
         root.Add(sources);
+        root.Add(PruneCommand.Create());
         return root.Parse(args.Length == 0 ? new[] { "--help" } : args).InvokeAsync();
     }
 

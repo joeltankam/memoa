@@ -20,7 +20,7 @@ with the owner of the recorded data and apply it at the destination.
 | --- | --- | --- |
 | File | Rotate closed date partitions outside the web root | Confirm the oldest retained file and available disk space |
 | S3 and Azure | Expire objects under a dedicated prefix | Include older versions and soft-deleted copies in the policy |
-| SQLite and PostgreSQL | Schedule pruning by indexed `captured_ticks` | Preview the row count for a UTC cutoff and test batches on a copy |
+| SQLite and PostgreSQL | [Prune one indexed batch](sinks/sql.md#expire-old-recordings) | Preview the row count for a UTC cutoff and test batches on a copy |
 | Redis | Set `MaxLength` | Monitor stream length and memory. Approximate trimming allows overshoot |
 | Serilog | Configure log and export retention | Check downstream log stores and access rules |
 

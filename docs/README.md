@@ -17,7 +17,8 @@ Begin with a small selection of GET requests. Preview it before connecting to an
 
 - [Replay CLI](replay-cli.md) covers sources, filters, authentication and timing.
 - [Replay API](replay-api.md) covers protected endpoints and job management.
-- [Operations](operations.md) covers retention, recovery and replay isolation.
+- [Operations](operations.md) covers recovery and replay isolation.
+- [SQL retention](sinks/sql.md#expire-old-recordings) shows how to preview and prune a bounded batch.
 
 ## Deploy and extend
 

@@ -5,7 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Memoa.Sinks.Sqlite;
 
 /// <summary>Persists one JSON recording per request ID in SQLite.</summary>
-public sealed class SqliteSink : IRequestSink, IRequestSource, IDisposable
+public sealed class SqliteSink : IRequestSink, IRequestSource, IRecordingRetention, IDisposable
 {
     private readonly RecordingStore _store;
 
@@ -21,6 +21,11 @@ public sealed class SqliteSink : IRequestSink, IRequestSource, IDisposable
     }
 
     public void Dispose() => _store.Dispose();
+
+    /// <inheritdoc />
+    public Task<int> PruneAsync(DateTimeOffset before, int limit = 1000, bool apply = false,
+        CancellationToken cancellationToken = default) =>
+        _store.PruneAsync(before, limit, apply, cancellationToken);
 
     public ValueTask WriteAsync(RecordedRequest request, CancellationToken cancellationToken) =>
         _store.WriteAsync(request, cancellationToken);

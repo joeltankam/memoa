@@ -103,6 +103,22 @@ By default, any received HTTP status counts as a completed exchange. Validation
 errors, transport errors and requested comparisons that fail yield a nonzero
 exit code. Review per-record failures before repeating a run.
 
+## Manage SQL retention
+
+```bash
+memoa-replay prune sqlite --database ./traffic.db --before 2025-01-01T00:00:00Z --limit 100
+memoa-replay prune postgres --before 2025-01-01T00:00:00Z
+```
+
+| Option | Behavior |
+| --- | --- |
+| `--before` | Required UTC cutoff in `yyyy-MM-ddTHH:mm:ssZ` form. Future values are rejected. |
+| `--limit` | Maximum rows in one batch, from 1 to 10,000. Defaults to 1,000. |
+| `--apply` | Permanently delete this batch. The default counts rows without deleting anything. |
+
+Use the [SQL retention guide](sinks/sql.md#expire-old-recordings) to check permissions
+and review the cutoff. The operation spans the selected table, across all paths and methods.
+
 ## Migration
 
 The old flat `--source` syntax and `--dry-run` flag have been removed.

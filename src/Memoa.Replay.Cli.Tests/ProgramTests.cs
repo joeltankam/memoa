@@ -9,6 +9,8 @@ internal class ProgramTests
 {
     [TestCase("--help", "preview", "run")]
     [TestCase("sources", "sqlite", "postgres")]
+    [TestCase("prune sqlite --help", "--before", "--apply")]
+    [TestCase("prune postgres --help", "--connection-string", "--limit")]
     [TestCase("preview file --help", "--directory", "--take")]
     [TestCase("run azure --help", "--target", "--connection-string")]
     [TestCase("run redis --help", "--redis-connection", "--timeline")]
@@ -36,6 +38,50 @@ internal class ProgramTests
     {
         var (code, _) = await InvokeAsync(args.Split(' '));
         code.Should().NotBe(0);
+    }
+
+    [Test]
+    public async Task PruneDoesNotCreateAMissingDatabase()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"memoa-{Guid.NewGuid():N}.db");
+        var (code, _) = await InvokeAsync(["prune", "sqlite", "--database", path, "--before", "2024-01-02T00:00:00Z", "--apply"]);
+        code.Should().Be(1);
+        System.IO.File.Exists(path).Should().BeFalse();
+    }
+
+    [Test]
+    public async Task PruneIsReadOnlyUntilExplicitlyApplied()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"memoa-{Guid.NewGuid():N}.db");
+        try
+        {
+            using var sink = new SqliteSink($"Data Source={path};Pooling=False");
+            await sink.WriteAsync(new RecordedRequest
+            {
+                Id = Guid.NewGuid(), CapturedAtUtc = DateTimeOffset.UnixEpoch, Method = "POST",
+                Scheme = "https", Host = "localhost", Path = "/hello", Protocol = "HTTP/2"
+            }, CancellationToken.None);
+            string[] args = ["prune", "sqlite", "--database", path, "--before", "2024-01-02T00:00:00Z"];
+            foreach (var invalid in new[] { "2024-01-02", "2024-01-02T00:00:00", "9999-12-31T23:59:59Z" })
+            {
+                var (badCode, _) = await InvokeAsync([.. args[..^1], invalid, "--apply"]);
+                badCode.Should().NotBe(0);
+            }
+            var (badLimit, _) = await InvokeAsync([.. args, "--apply", "--limit", "0"]);
+            badLimit.Should().NotBe(0);
+            var (previewCode, preview) = await InvokeAsync(args);
+            previewCode.Should().Be(0);
+            preview.Should().Contain("Would delete 1");
+            var (applyCode, applied) = await InvokeAsync([.. args, "--apply"]);
+            applyCode.Should().Be(0);
+            applied.Should().Contain("Deleted 1");
+            var (_, after) = await InvokeAsync(args);
+            after.Should().Contain("Would delete 0");
+        }
+        finally
+        {
+            System.IO.File.Delete(path);
+        }
     }
 
     [Test]

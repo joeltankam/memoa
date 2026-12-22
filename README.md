@@ -79,7 +79,7 @@ await app.RunAsync();
 > Default capture settings include request bodies, query strings and most headers.
 > Add sensitive routes to `BodyExcludePathPatterns` and private query keys to
 > `QueryParameterDenyList`. Review [capture settings](docs/configuration.md) before recording real traffic.
-> Restrict access to recordings, set retention limits and protect replay endpoints.
+> Restrict access to recordings, set [retention limits](docs/operations.md#set-a-retention-policy) and protect replay endpoints.
 
 ## How it works
 
