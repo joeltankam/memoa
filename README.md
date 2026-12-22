@@ -8,7 +8,7 @@
 [![.NET 8 and 10](https://img.shields.io/badge/.NET-8%20%7C%2010-512BD4?logo=dotnet)](global.json)
 [![License](https://img.shields.io/badge/license-MIT-16856b)](#license)
 
-[Quick start](#quick-start) · [Documentation](docs/README.md) · [Samples](docs/samples.md) · [Benchmarks](docs/benchmarks.md) · [Architecture](docs/architecture.md)
+[Quick start](#quick-start) · [Documentation](docs/README.md) · [Samples](docs/samples.md) · [Benchmarks](docs/benchmarks.md) · [Architecture](docs/architecture.md) · [Changelog](CHANGELOG.md)
 
 </div>
 

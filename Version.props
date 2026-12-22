@@ -10,6 +10,7 @@
       FileVersion: Assembly property that links it to a specific build.
     -->
     <Version>0.0.1</Version>
+    <Version Condition="'$(MemoaReleasePrefix)' != ''">$(MemoaReleasePrefix)</Version>
 
     <AssemblyVersion>$(Version)</AssemblyVersion>
     <FileVersion Condition="'$(BuildCounter)' != ''">$(Version).$(BuildCounter)</FileVersion>

@@ -26,3 +26,4 @@ Begin with a small selection of GET requests. Preview it before connecting to an
 - [Architecture](architecture.md) and [custom sinks](custom-sinks.md)
 - [Performance case study and reproducible benchmark](benchmarks.md)
 - [Build and test](../README.md#development) and [CI workflow](../.github/workflows/ci.yml)
+- [Package verification and release builds](releases.md) and [changelog](../CHANGELOG.md)
