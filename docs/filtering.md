@@ -43,7 +43,8 @@ A question mark matches one character.
 
 A nonempty header allow list restricts capture to matching names. The deny
 list always wins. Query exclusions use exact, case-insensitive decoded names.
-Body exclusions apply to both directions and retain metadata. These controls
-do not inspect fields inside JSON or form bodies.
+Body exclusions apply to both directions and retain metadata.
+Use [JSON redaction](configuration.md#redact-json-fields) for individual
+properties. Exclude the whole body for sensitive form submissions.
 
 [Configuration](configuration.md) · [Operations](operations.md)

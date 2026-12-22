@@ -192,10 +192,6 @@ internal sealed class MemoaMiddleware
 
     private static async Task<RecordedBody> CaptureRequestBodyAsync(HttpRequest request, MemoaCaptureOptions options, long bodyLength)
     {
-        var classifier = new ContentTypeClassifier(options.BinaryContentTypePatterns);
-        var contentType = request.ContentType;
-        var isBinary = classifier.IsBinary(contentType);
-
         // Content-Length is known. Grow in chunks for large declarations and never
         // read beyond the capture limit just to determine whether truncation occurred.
         var limit = (int)Math.Min(bodyLength, Math.Max(0, options.MaxBodySizeBytes));
@@ -217,13 +213,42 @@ internal sealed class MemoaMiddleware
             request.Body.Position = 0;
         }
 
+        return BuildBody(buffer.WrittenSpan, bodyLength, bodyLength > buffer.WrittenCount,
+            request.ContentType, options, options.MaxBodySizeBytes);
+    }
+
+    private static RecordedBody BuildBody(ReadOnlySpan<byte> data, long length, bool truncated,
+        string? contentType, MemoaCaptureOptions options, int maxBytes)
+    {
+        string? text = null;
+        string? binary = null;
+        var redacted = false;
+
+        // Filtering takes precedence even if a custom binary pattern matches JSON.
+        if (options.JsonPropertyDenyList.Count > 0 && JsonBodyFilter.IsJson(contentType))
+        {
+            if (truncated)
+                redacted = true;
+            else
+                (text, redacted) = JsonBodyFilter.Filter(data, options.JsonPropertyDenyList, maxBytes);
+        }
+        else if (new ContentTypeClassifier(options.BinaryContentTypePatterns).IsBinary(contentType))
+        {
+            binary = Convert.ToBase64String(data);
+        }
+        else
+        {
+            text = System.Text.Encoding.UTF8.GetString(data);
+        }
+
         return new RecordedBody
         {
             ContentType = contentType,
-            Length = bodyLength,
-            Text = isBinary ? null : System.Text.Encoding.UTF8.GetString(buffer.WrittenSpan),
-            Base64Bytes = isBinary ? Convert.ToBase64String(buffer.WrittenSpan) : null,
-            Truncated = bodyLength > limit
+            Length = length,
+            Text = text,
+            Base64Bytes = binary,
+            Truncated = truncated,
+            Redacted = redacted
         };
     }
 
@@ -281,29 +306,8 @@ internal sealed class MemoaMiddleware
         if (options.IncludeResponseBody && captureStream is not null)
         {
             var data = captureStream.GetCapturedBytes();
-            var classifier = new ContentTypeClassifier(options.BinaryContentTypePatterns);
-            var contentType = response.ContentType;
-
-            if (classifier.IsBinary(contentType))
-            {
-                responseBody = new RecordedBody
-                {
-                    ContentType = contentType,
-                    Length = data.Length,
-                    Base64Bytes = Convert.ToBase64String(data),
-                    Truncated = captureStream.Truncated
-                };
-            }
-            else
-            {
-                responseBody = new RecordedBody
-                {
-                    ContentType = contentType,
-                    Length = data.Length,
-                    Text = System.Text.Encoding.UTF8.GetString(data),
-                    Truncated = captureStream.Truncated
-                };
-            }
+            responseBody = BuildBody(data, data.Length, captureStream.Truncated, response.ContentType,
+                options, options.MaxResponseBodySizeBytes);
         }
 
         return new RecordedResponse

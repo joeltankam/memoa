@@ -279,6 +279,73 @@ internal class MemoaMiddlewareTests
         }
     }
 
+    [Test]
+    public async Task JsonFilterReplacesNestedEscapedAndDuplicatePropertiesInBothDirections()
+    {
+        const string input = """{"name":"Zoë","Password":"private","items":[{"token":[1,2],"to\u006ben":{"x":1}}],"amount":1.20}""";
+        const string filtered = """{"name":"Zoë","Password":null,"items":[{"token":null,"to\u006ben":null}],"amount":1.20}""";
+        var capture = await EchoJsonAsync(input, "application/problem+json", 4096);
+        foreach (var body in new[] { capture.Body!, capture.Response!.Body! })
+        {
+            body.Text.Should().Be(filtered);
+            body.Base64Bytes.Should().BeNull();
+            body.Redacted.Should().BeTrue();
+            body.Truncated.Should().BeFalse();
+            body.Length.Should().Be(Encoding.UTF8.GetByteCount(input));
+        }
+    }
+
+    [TestCase("{\"token\":\"private\"", 2048)]
+    [TestCase("{\"token\":\"private\"}", 14)]
+    [TestCase("{\"token\":1}", 11)]
+    [TestCase("{\"token\":\"private\"} trailing", 2048)]
+    public async Task JsonFilterSuppressesMalformedTruncatedOrOversizedOutput(string input, int limit)
+    {
+        var capture = await EchoJsonAsync(input, "application/json", limit);
+        foreach (var body in new[] { capture.Body!, capture.Response!.Body! })
+        {
+            body.Text.Should().BeNull();
+            body.Base64Bytes.Should().BeNull();
+            body.Redacted.Should().BeTrue();
+        }
+    }
+
+    [TestCase("application/json", "{ \"included\": 2.00 }")]
+    [TestCase("text/plain", "plain text")]
+    public async Task JsonFilterPreservesUnchangedContent(string type, string input)
+    {
+        var capture = await EchoJsonAsync(input, type, 4096);
+        capture.Body!.Text.Should().Be(input);
+        capture.Response!.Body!.Text.Should().Be(input);
+        capture.Body.Redacted.Should().BeFalse();
+    }
+
+    private static async Task<RecordedRequest> EchoJsonAsync(string input, string mediaType, int limit)
+    {
+        var (host, client, sink) = await CreateTestHost(options =>
+        {
+            options.Capture.IncludeResponse = true;
+            options.Capture.IncludeResponseBody = true;
+            options.Capture.MaxBodySizeBytes = limit;
+            options.Capture.MaxResponseBodySizeBytes = limit;
+            options.Capture.BinaryContentTypePatterns.Add("application/*");
+            options.Capture.JsonPropertyDenyList = ["password", "token"];
+        }, context =>
+        {
+            context.Response.ContentType = context.Request.ContentType;
+            return context.Request.Body.CopyToAsync(context.Response.Body);
+        });
+        using (host)
+        using (client)
+        using (var content = new StringContent(input, Encoding.UTF8, mediaType))
+        {
+            var response = await client.PostAsync("/echo", content);
+            var echoed = await response.Content.ReadAsStringAsync();
+            echoed.Should().Be(input);
+            return (RecordedRequest)sink.Invocations.Single().Arguments[0];
+        }
+    }
+
     [TestCase("/replay/run")]
     [TestCase("/REPLAY/run/")]
     [TestCase("/account/login")]

@@ -108,8 +108,8 @@ configured, only `dryRun: true` is allowed. Live replay is the default when
 
 For a status comparison, capture response metadata with `IncludeResponse`
 enabled. Submit `{"methods":["GET"],"take":20,"compareStatus":true}` to
-compare against the configured server. Missing response metadata and truncated
-request bodies fail validation before dispatch. Other records continue.
+compare against the configured server. In comparison mode, missing response metadata fails validation. Truncated
+or redacted request bodies fail validation in all modes. Other records continue.
 
 Jobs are local to the process. Poll the same instance that accepted the job.
 A job moves from `Running` to `Completed`, `Cancelled` or `Failed`.

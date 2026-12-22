@@ -46,7 +46,7 @@ job limit and the per-job record limit together. If the API returns 429, check
 running jobs before retrying. Overlapping jobs can send the same request twice.
 
 1. Use a read-only source identity. Inspect a small, time-bounded selection
-   with [preview](replay-cli.md). Check for omitted, truncated or binary bodies.
+   with [preview](replay-cli.md). Check for omitted, redacted, truncated or binary bodies.
 2. Choose a separate target with test credentials, isolated databases and
    outbound access restricted to test services. Disable real payments,
    notifications and downstream writes. Exclude replay traffic from capture.

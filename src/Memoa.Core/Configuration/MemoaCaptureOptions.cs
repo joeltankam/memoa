@@ -51,6 +51,12 @@ public sealed class MemoaCaptureOptions
     public List<string> BodyExcludePathPatterns { get; set; } = ["/replay/run", "/replay/run/"];
 
     /// <summary>
+    /// Replace values of matching JSON property names with null, at any depth.
+    /// Empty disables inspection. Names are compared case-insensitively.
+    /// </summary>
+    public List<string> JsonPropertyDenyList { get; set; } = [];
+
+    /// <summary>
     /// Whether to capture the request body. Default: <c>true</c>.
     /// </summary>
     public bool IncludeBody { get; set; } = true;

@@ -85,6 +85,7 @@ builder.Services
 | `HeaderDenyList` | `string[]` | `[Authorization, Cookie, ...]` | Never capture these headers (glob) |
 | `QueryParameterDenyList` | `string[]` | [Default names](../src/Memoa.Core/Configuration/MemoaCaptureOptions.cs) | Omit all occurrences of matching query parameters |
 | `BodyExcludePathPatterns` | `string[]` | `/replay/run` with or without a trailing slash | Skip both bodies but retain metadata for matching paths |
+| `JsonPropertyDenyList` | `string[]` | `[]` | Replace matching JSON values with `null` at any depth in both directions |
 | `IncludeQueryString` | `bool` | `true` | Capture the query string |
 | `IncludeBody` | `bool` | `true` | Capture the request body |
 | `MaxBodySizeBytes` | `int` | `1048576` (1 MB) | Maximum body size; larger bodies are truncated |
@@ -105,6 +106,37 @@ allow list. Configured exclusions extend the default lists. In code, use
 `options.Capture.HeaderDenyList.Add("X-Private-*")` to retain the built-in
 exclusions. The correlation ID is captured independently of `IncludeHeaders`.
 Set `CorrelationIdHeader` to an empty string to disable it.
+
+### Redact JSON fields
+
+Use `JsonPropertyDenyList` to remove selected values from stored copies of
+UTF-8 JSON requests and responses. The empty default disables JSON inspection.
+
+```csharp
+builder.Services.AddMemoa(options =>
+{
+    options.Capture.JsonPropertyDenyList = ["password", "access_token", "paymentCard"];
+    options.Capture.IncludeResponse = true;
+    options.Capture.IncludeResponseBody = true;
+});
+```
+
+With this configuration, `{"user":{"password":"secret","id":9}}` is stored as
+`{"user":{"password":null,"id":9}}`. The application and client still receive
+the original bytes. The filter compares decoded property names without regard
+to case, including repeated properties and objects inside arrays. When the
+matching value is an object or array the whole value becomes `null`.
+
+The filter runs on declared `/json` and `+json` media types before binary
+classification. If a body is truncated, cannot be parsed or would exceed its
+size limit after filtering, Memoa retains metadata without the body content.
+`RecordedBody.Redacted` marks modified or suppressed bodies. Replay rejects
+redacted request bodies to avoid sending altered data. A redacted response
+does not prevent status comparison.
+
+This option does not filter plain text, form data, JSON embedded inside strings,
+or data sent with a different media type. For sensitive routes where the content
+type cannot be trusted, exclude the entire body with `BodyExcludePathPatterns`.
 
 ### Filter Options (`MemoaFilterOptions`)
 

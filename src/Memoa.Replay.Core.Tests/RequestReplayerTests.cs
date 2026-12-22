@@ -321,11 +321,14 @@ internal class RequestReplayerTests
             Text = "part", ContentType = "text/plain", Length = 9, Truncated = true
         });
         var outcomes = new List<ReplayOutcome>();
-        var result = await sut.ReplayAsync(ToAsyncEnumerable([partial, CreateRequest(path: "//other.invalid")]),
+        var result = await sut.ReplayAsync(ToAsyncEnumerable(
+            [partial, partial with { Body = partial.Body! with { Truncated = false, Redacted = true } },
+                CreateRequest(path: "//other.invalid")]),
             outcomes.Add, CancellationToken.None);
 
-        result.Failed.Should().Be(2);
+        result.Failed.Should().Be(3);
         outcomes.Should().Contain(o => o.Error!.Contains("truncated"));
+        outcomes.Should().Contain(o => o.Error!.Contains("redacted"));
         outcomes.Should().Contain(o => o.Error!.Contains("configured target"));
         handler.CapturedRequests.Should().BeEmpty();
     }

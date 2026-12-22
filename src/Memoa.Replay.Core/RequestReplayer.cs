@@ -159,6 +159,9 @@ public sealed class RequestReplayer : IDisposable
             if (request.Body?.Truncated == true)
                 return new ReplayOutcome(request, false, null, "Refusing to replay a truncated request body.");
 
+            if (request.Body?.Redacted == true)
+                return new ReplayOutcome(request, false, null, "Refusing to replay a redacted request body.");
+
             if (_options.CompareStatus && request.Response is null)
                 return new ReplayOutcome(request, false, null, "Missing recorded response status.");
 

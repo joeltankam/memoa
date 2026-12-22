@@ -29,4 +29,8 @@ public sealed record RecordedBody
     /// Indicates whether the body was truncated due to size limits.
     /// </summary>
     public bool Truncated { get; init; }
+
+    /// <summary>One or more values were removed, or the body could not be safely filtered.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Redacted { get; init; }
 }
