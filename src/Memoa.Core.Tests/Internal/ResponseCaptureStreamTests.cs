@@ -35,7 +35,7 @@ internal class ResponseCaptureStreamTests
         await sut.WriteAsync(data);
 
         // Assert
-        sut.GetCapturedBytes().Should().Equal(data);
+        sut.CapturedBytes.ToArray().Should().Equal(data);
         sut.Truncated.Should().BeFalse();
     }
 
@@ -52,8 +52,8 @@ internal class ResponseCaptureStreamTests
         await sut.WriteAsync(data);
 
         // Assert
-        sut.GetCapturedBytes().Should().HaveCount(maxSize);
-        sut.GetCapturedBytes().Should().Equal("Hello"u8.ToArray());
+        sut.CapturedBytes.Length.Should().Be(maxSize);
+        sut.CapturedBytes.ToArray().Should().Equal("Hello"u8.ToArray());
         sut.Truncated.Should().BeTrue();
     }
 
@@ -72,7 +72,7 @@ internal class ResponseCaptureStreamTests
         // Assert — inner stream gets ALL the data
         inner.ToArray().Should().Equal(data);
         // But capture is truncated
-        sut.GetCapturedBytes().Should().HaveCount(5);
+        sut.CapturedBytes.Length.Should().Be(5);
     }
 
     [Test]
@@ -88,7 +88,7 @@ internal class ResponseCaptureStreamTests
         await sut.WriteAsync("World!"u8.ToArray());
 
         // Assert
-        sut.GetCapturedBytes().Should().Equal("Hello, World!"u8.ToArray());
+        sut.CapturedBytes.ToArray().Should().Equal("Hello, World!"u8.ToArray());
     }
 
     [Test]
@@ -103,7 +103,7 @@ internal class ResponseCaptureStreamTests
         await sut.WriteAsync(", World!"u8.ToArray()); // 8 bytes, only 3 fit
 
         // Assert
-        sut.GetCapturedBytes().Should().Equal("Hello, W"u8.ToArray());
+        sut.CapturedBytes.ToArray().Should().Equal("Hello, W"u8.ToArray());
         sut.Truncated.Should().BeTrue();
     }
 
@@ -120,7 +120,21 @@ internal class ResponseCaptureStreamTests
 
         // Assert
         inner.ToArray().Should().Equal(data);
-        sut.GetCapturedBytes().Should().Equal(data);
+        sut.CapturedBytes.ToArray().Should().Equal(data);
+    }
+
+    [Test]
+    public async Task EmptyWritesAtCaptureLimit_DoNotIndicateTruncation()
+    {
+        using var inner = new MemoryStream();
+        using var stream = new ResponseCaptureStream(inner, 3);
+
+        await stream.WriteAsync("abc"u8.ToArray());
+        await stream.WriteAsync(ReadOnlyMemory<byte>.Empty);
+        stream.Write(ReadOnlySpan<byte>.Empty);
+
+        stream.Truncated.Should().BeFalse();
+        stream.CapturedBytes.ToArray().Should().Equal("abc"u8.ToArray());
     }
 
     [Test]

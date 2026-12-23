@@ -27,9 +27,12 @@ flowchart TD
 The [middleware](../src/Memoa.Core/Middleware/MemoaMiddleware.cs) checks enabled
 state, route, method and sampling before reading bodies. A request with positive
 `Content-Length` can be buffered, truncated and rewound for the next component.
-Response body capture wraps the outgoing stream only when requested. A recording
-is assembled after the downstream middleware returns. An exception escaping
-that pipeline prevents a recording.
+[BodyCapture](../src/Memoa.Core/Internal/BodyCapture.cs) applies size limits,
+JSON redaction and binary encoding to both request and response data.
+[CaptureMetadata](../src/Memoa.Core/Internal/CaptureMetadata.cs) filters headers
+and query parameters. The middleware wraps the response stream only when needed
+and restores the original stream even if downstream code throws. Memoa submits
+a recording only after downstream code returns successfully.
 
 ## Delivery boundary
 

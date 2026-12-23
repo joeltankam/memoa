@@ -8,6 +8,8 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 using Moq;
 using NUnit.Framework;
 
@@ -971,6 +973,48 @@ internal class MemoaMiddlewareTests
 
         await host.StopAsync();
         host.Dispose();
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task Middleware_RestoresOriginalStreamAndDisposesWrapper(bool downstreamThrows)
+    {
+        using var original = new MemoryStream();
+        var context = new DefaultHttpContext();
+        context.Request.Method = "GET";
+        context.Request.Path = "/orders";
+        context.Response.Body = original;
+        Stream? wrapper = null;
+        var options = new MemoaOptions { Capture = new() { IncludeResponse = true, IncludeResponseBody = true } };
+        var monitor = Mock.Of<IOptionsMonitor<MemoaOptions>>(m => m.CurrentValue == options);
+        var pipeline = new Mock<IRequestPipeline>();
+        var middleware = new MemoaMiddleware(async ctx =>
+        {
+            wrapper = ctx.Response.Body;
+            await ctx.Response.WriteAsync("hello");
+            if (downstreamThrows)
+            {
+                throw new InvalidOperationException("downstream failure");
+            }
+        }, pipeline.Object, NullLogger<MemoaMiddleware>.Instance, monitor);
+
+        if (downstreamThrows)
+        {
+            Func<Task> invoke = () => middleware.InvokeAsync(context);
+            await invoke.Should().ThrowAsync<InvalidOperationException>().WithMessage("downstream failure");
+            pipeline.VerifyNoOtherCalls();
+        }
+        else
+        {
+            await middleware.InvokeAsync(context);
+            pipeline.Verify(p => p.SubmitAsync(It.IsAny<RecordedRequest>(), It.IsAny<CancellationToken>()), Times.Once);
+        }
+
+        context.Response.Body.Should().BeSameAs(original);
+        wrapper.Should().BeOfType<ResponseCaptureStream>();
+        wrapper!.CanWrite.Should().BeFalse();
+        original.CanWrite.Should().BeTrue();
+        original.ToArray().Should().Equal("hello"u8.ToArray());
     }
 
     [Test]

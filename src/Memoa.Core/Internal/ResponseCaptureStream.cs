@@ -20,14 +20,21 @@ internal sealed class ResponseCaptureStream : Stream
 
     public bool Truncated => _truncated;
 
-    public byte[] GetCapturedBytes()
+    /// <summary>A view of the captured prefix. Consume it before disposing this wrapper.</summary>
+    public ReadOnlySpan<byte> CapturedBytes
     {
-        return _buffer.ToArray();
+        get
+        {
+            // The default MemoryStream exposes its backing array. Use the
+            // segment's logical count so unused capacity is never recorded.
+            _buffer.TryGetBuffer(out var bytes);
+            return bytes.AsSpan();
+        }
     }
 
     public override bool CanRead => _innerStream.CanRead;
     public override bool CanSeek => _innerStream.CanSeek;
-    public override bool CanWrite => _innerStream.CanWrite;
+    public override bool CanWrite => _buffer.CanWrite && _innerStream.CanWrite;
     public override long Length => _innerStream.Length;
 
     public override long Position
@@ -73,20 +80,25 @@ internal sealed class ResponseCaptureStream : Stream
         _innerStream.Write(buffer);
     }
 
-    public override async Task WriteAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
+    public override Task WriteAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
     {
         CaptureBytes(buffer.AsSpan(offset, count));
-        await _innerStream.WriteAsync(buffer.AsMemory(offset, count), cancellationToken).ConfigureAwait(false);
+        return _innerStream.WriteAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
     }
 
-    public override async ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
+    public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
     {
         CaptureBytes(buffer.Span);
-        await _innerStream.WriteAsync(buffer, cancellationToken).ConfigureAwait(false);
+        return _innerStream.WriteAsync(buffer, cancellationToken);
     }
 
     private void CaptureBytes(ReadOnlySpan<byte> data)
     {
+        if (data.IsEmpty)
+        {
+            return;
+        }
+
         if (_buffer.Length >= _maxSize)
         {
             _truncated = true;
