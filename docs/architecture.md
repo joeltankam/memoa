@@ -37,22 +37,28 @@ a recording only after downstream code returns successfully.
 ## Delivery boundary
 
 The application registers singleton sinks. The [pipeline](pipeline.md) either
-awaits them inline or hands recordings to a bounded in-memory queue. Workers
-call each destination independently. There is no transaction spanning sinks,
+awaits them inline or hands recordings to a bounded in-memory queue. Both modes use
+[SinkWriter](../src/Memoa.Core/Internal/SinkWriter.cs) to deliver each recording
+and track each sink independently. There is no transaction spanning sinks,
 persistent queue or automatic crash recovery. The [benchmark](benchmarks.md)
 measures capture overhead and saturation with a stalled destination.
 
 ## Replay path
 
-The [CLI](replay-cli.md) constructs one provider for a selected command.
+The [CLI](replay-cli.md) binds the selected source's options before opening it.
+[ReplayCommand](../src/Memoa.Replay.Cli/ReplayCommand.cs) handles both preview
+and live replay. Only live replay accepts destination and authentication options.
 The [API](replay-api.md) resolves a source through dependency injection and
 tracks jobs in memory. Both pass a filtered async sequence to
 [RequestReplayer](../src/Memoa.Replay.Core/RequestReplayer.cs). It collects the
 selection, optionally deduplicates IDs, sorts by capture time, then dispatches
 sequentially with relative timing or through a bounded number of workers.
 
-The recorded host is ignored. The target origin comes from CLI arguments or
-server configuration. Both hosts turn off automatic redirects and cookie storage.
+[ReplayRequestBuilder](../src/Memoa.Replay.Core/ReplayRequestBuilder.cs) validates
+each recording and rebuilds its headers and body. It ignores the recorded host.
+The target origin comes from CLI arguments or server configuration. Both hosts
+use [ReplayHttp](../src/Shared/ReplayHttp.cs) to validate the origin and disable
+automatic redirects and cookie storage.
 Library callers supplying their own `HttpClient` control its transport settings.
 
 [Extend the pipeline](custom-sinks.md) · [Storage comparison](sinks/README.md) · [Operations](operations.md)

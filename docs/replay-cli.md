@@ -14,7 +14,8 @@ memoa-replay run file --directory ./captures --target https://staging.example.co
 From the repository root, replace `memoa-replay` with
 `dotnet run -f net10.0 --project src/Memoa.Replay.Cli --`.
 The CLI uses Microsoft's System.CommandLine and targets .NET 8 and .NET 10.
-Use `--help` after any verb or source to see its options.
+Use `--help` after any verb or source to see its options. Required flags are
+marked in source-specific help and checked before Memoa opens a connection.
 
 ```bash
 dotnet run -f net8.0 --project src/Memoa.Replay.Cli -- preview sqlite --help
@@ -103,7 +104,9 @@ It omits query strings. Both commands reject invalid destinations and truncated 
 
 By default, any received HTTP status counts as a completed exchange. Validation
 errors, transport errors and requested comparisons that fail yield a nonzero
-exit code. Review per-record failures before repeating a run.
+exit code. Results and summaries go to standard output. Validation errors and
+per-record failures go to standard error. For storage failures, Memoa reports
+the exception type and omits the SDK message, which can include credentials.
 
 ## Manage SQL retention
 

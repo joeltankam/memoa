@@ -1,10 +1,12 @@
+using System.CommandLine;
 using FluentAssertions;
+using Memoa.Replay.Cli.Sources;
 using Memoa.Sinks.Sqlite;
 using NUnit.Framework;
 
 namespace Memoa.Replay.Cli.Tests;
 
-[TestFixture, NonParallelizable]
+[TestFixture(TestOf = typeof(Program))]
 internal class ProgramTests
 {
     [TestCase("--help", "preview", "run")]
@@ -17,11 +19,14 @@ internal class ProgramTests
     [TestCase("run s3 --help", "--bucket", "--deduplicate")]
     public async Task Help_DescribesOnlyRelevantOptions(string args, string first, string second)
     {
-        var (code, output) = await InvokeAsync(args.Split(' '));
+        var (code, output, _) = await InvokeAsync(args.Split(' '));
         code.Should().Be(0);
         output.Should().Contain(first).And.Contain(second);
+        output.Should().NotContain("source=");
         if (args.StartsWith("preview", StringComparison.Ordinal))
+        {
             output.Should().NotContain("--target").And.NotContain("--auth-token").And.NotContain("--bucket");
+        }
     }
 
     [TestCase("preview file --directory . --take -1")]
@@ -36,7 +41,7 @@ internal class ProgramTests
     [TestCase("--source file --directory . --target http://localhost")]
     public async Task RejectsInvalidCommands(string args)
     {
-        var (code, _) = await InvokeAsync(args.Split(' '));
+        var (code, _, _) = await InvokeAsync(args.Split(' '));
         code.Should().NotBe(0);
     }
 
@@ -44,7 +49,7 @@ internal class ProgramTests
     public async Task PruneDoesNotCreateAMissingDatabase()
     {
         var path = Path.Combine(Path.GetTempPath(), $"memoa-{Guid.NewGuid():N}.db");
-        var (code, _) = await InvokeAsync(["prune", "sqlite", "--database", path, "--before", "2024-01-02T00:00:00Z", "--apply"]);
+        var (code, _, _) = await InvokeAsync(["prune", "sqlite", "--database", path, "--before", "2024-01-02T00:00:00Z", "--apply"]);
         code.Should().Be(1);
         System.IO.File.Exists(path).Should().BeFalse();
     }
@@ -64,18 +69,18 @@ internal class ProgramTests
             string[] args = ["prune", "sqlite", "--database", path, "--before", "2024-01-02T00:00:00Z"];
             foreach (var invalid in new[] { "2024-01-02", "2024-01-02T00:00:00", "9999-12-31T23:59:59Z" })
             {
-                var (badCode, _) = await InvokeAsync([.. args[..^1], invalid, "--apply"]);
+                var (badCode, _, _) = await InvokeAsync([.. args[..^1], invalid, "--apply"]);
                 badCode.Should().NotBe(0);
             }
-            var (badLimit, _) = await InvokeAsync([.. args, "--apply", "--limit", "0"]);
+            var (badLimit, _, _) = await InvokeAsync([.. args, "--apply", "--limit", "0"]);
             badLimit.Should().NotBe(0);
-            var (previewCode, preview) = await InvokeAsync(args);
+            var (previewCode, preview, _) = await InvokeAsync(args);
             previewCode.Should().Be(0);
             preview.Should().Contain("Would delete 1");
-            var (applyCode, applied) = await InvokeAsync([.. args, "--apply"]);
+            var (applyCode, applied, _) = await InvokeAsync([.. args, "--apply"]);
             applyCode.Should().Be(0);
             applied.Should().Contain("Deleted 1");
-            var (_, after) = await InvokeAsync(args);
+            var (_, after, _) = await InvokeAsync(args);
             after.Should().Contain("Would delete 0");
         }
         finally
@@ -96,11 +101,11 @@ internal class ProgramTests
                 Id = Guid.NewGuid(), CapturedAtUtc = DateTimeOffset.UtcNow, Method = "POST",
                 Scheme = "https", Host = "localhost", Path = "/hello", Protocol = "HTTP/2"
             }, CancellationToken.None);
-            var (code, output) = await InvokeAsync(["preview", "sqlite", "--database", path, "--methods", "GET", "POST"]);
+            var (code, output, _) = await InvokeAsync(["preview", "sqlite", "--database", path, "--methods", "GET", "POST"]);
             code.Should().Be(0);
             output.Should().Contain("[PREVIEW] POST /hello");
 
-            var (strictCode, strictOutput) = await InvokeAsync(["preview", "sqlite", "--database", path, "--compare-status"]);
+            var (strictCode, strictOutput, _) = await InvokeAsync(["preview", "sqlite", "--database", path, "--compare-status"]);
             strictCode.Should().Be(1);
             strictOutput.Should().Contain("1 failed");
         }
@@ -110,19 +115,68 @@ internal class ProgramTests
         }
     }
 
-    private static async Task<(int Code, string Output)> InvokeAsync(string[] args)
+    [TestCase("file", "--directory")]
+    [TestCase("azure", "--connection-string")]
+    [TestCase("s3", "--bucket")]
+    [TestCase("redis", "--redis-connection")]
+    [TestCase("sqlite", "--database")]
+    public async Task RequiredSourceOptionsAreCheckedBeforeExecution(string source, string option)
     {
-        var original = Console.Out;
+        var (code, _, error) = await InvokeAsync(["preview", source]);
+
+        code.Should().NotBe(0);
+        error.Should().Contain(option).And.NotContain("Source error");
+    }
+
+    [TestCase("https://user:password@example.invalid")]
+    [TestCase("https://example.invalid/path")]
+    [TestCase("https://example.invalid/?filter=1")]
+    [TestCase("https://example.invalid/#fragment")]
+    public async Task InvalidTargetsAreRejectedBeforeOpeningStorage(string target)
+    {
+        var (code, output, error) = await InvokeAsync(["run", "file", "-d", "missing-directory", "-t", target]);
+
+        code.Should().Be(1);
+        output.Should().BeEmpty();
+        error.Should().Contain("--target").And.NotContain(target);
+    }
+
+    [Test]
+    public async Task InvalidTimeWindowIsRejectedBeforeOpeningStorage()
+    {
+        var (code, _, error) = await InvokeAsync([
+            "preview", "file", "-d", "missing-directory", "--from", "2025-02-01T00:00:00Z", "--to", "2025-01-01T00:00:00Z"
+        ]);
+
+        code.Should().Be(1);
+        error.Should().Contain("--from").And.Contain("--to");
+    }
+
+    [Test]
+    public async Task StorageErrorsDoNotExposeConnectionDetails()
+    {
+        var command = SourceCommand.Create(new FileSourceProvider(), (_, _) =>
+            throw new ArgumentException("Connection failed. Password=do-not-log"));
+        using var errors = new StringWriter();
+        var result = command.Parse(["-d", "."]);
+
+        var code = await result.InvokeAsync(new InvocationConfiguration { Error = errors });
+
+        code.Should().Be(1);
+        errors.ToString().Should().Contain("ArgumentException").And.NotContain("do-not-log");
+    }
+
+    private static async Task<(int Code, string Output, string Error)> InvokeAsync(string[] args)
+    {
         using var output = new StringWriter();
-        Console.SetOut(output);
-        try
+        using var error = new StringWriter();
+        var code = await Program.InvokeAsync(args, new InvocationConfiguration
         {
-            var code = await Program.Main(args);
-            return (code, output.ToString());
-        }
-        finally
-        {
-            Console.SetOut(original);
-        }
+            Output = output,
+            Error = error,
+            EnableDefaultExceptionHandler = false
+        });
+
+        return (code, output.ToString(), error.ToString());
     }
 }

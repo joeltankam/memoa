@@ -18,6 +18,8 @@ if you use an earlier build.
   Configured path and method allow lists now narrow capture correctly.
 - File writes publish completed JSON by rename. Redis readers page through
   streams. Object storage queries now span date boundaries.
+- Repeated file, S3, Azure Blob and Redis sink registrations retain their own
+  destinations. A sink timeout no longer skips later inline writes.
 
 ### Replay
 
@@ -27,6 +29,8 @@ if you use an earlier build.
   HTTP status comparison. Replay rejects truncated and redacted request bodies.
 - The [API](docs/replay-api.md) bounds active jobs and history, validates
   filters and uses server-managed destinations and credentials.
+- Replay preserves source order for timestamp ties. The CLI reports storage
+  failures without printing raw SDK exception messages.
 
 ### Breaking changes
 

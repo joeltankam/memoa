@@ -8,25 +8,18 @@ namespace Memoa.Replay.Cli.Sources;
 internal sealed class RedisSourceProvider : IReplaySourceProvider, IDisposable
 {
     private ConnectionMultiplexer? _connection;
-    public void Dispose() => _connection?.Dispose();
-
-    private readonly Option<string?> _redisConnection = new("--redis-connection") { Description = "Redis connection string (source=redis)." };
-    private readonly Option<string> _streamKey = new("--stream-key") { Description = "Redis stream key (source=redis).", DefaultValueFactory = _ => "memoa:requests" };
+    private readonly Option<string> _redisConnection = new("--redis-connection") { Required = true, Description = "Redis connection string." };
+    private readonly Option<string> _streamKey = new("--stream-key") { Description = "Redis stream key.", DefaultValueFactory = _ => "memoa:requests" };
 
     public string Name => "redis";
     public string Description => "Redis Streams";
 
-    public IEnumerable<Option> GetOptions()
-    {
-        yield return _redisConnection;
-        yield return _streamKey;
-    }
+    public IEnumerable<Option> GetOptions() => [_redisConnection, _streamKey];
 
     public IRequestSource CreateSource(ParseResult parseResult)
     {
-        var redisConnection = parseResult.GetValue(_redisConnection)
-            ?? throw new InvalidOperationException("--redis-connection is required for source=redis.");
-        var streamKey = parseResult.GetValue(_streamKey)!;
+        var redisConnection = parseResult.GetRequiredValue(_redisConnection);
+        var streamKey = parseResult.GetRequiredValue(_streamKey);
 
         var options = new RedisSinkOptions
         {
@@ -37,4 +30,6 @@ internal sealed class RedisSourceProvider : IReplaySourceProvider, IDisposable
         _connection = ConnectionMultiplexer.Connect(redisConnection);
         return new RedisSink(_connection, options, NullLogger<RedisSink>.Instance);
     }
+
+    public void Dispose() => _connection?.Dispose();
 }

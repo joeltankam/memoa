@@ -9,26 +9,18 @@ namespace Memoa.Replay.Cli.Sources;
 internal sealed class AmazonS3SourceProvider : IReplaySourceProvider, IDisposable
 {
     private AmazonS3Client? _client;
-    public void Dispose() => _client?.Dispose();
-
-    private readonly Option<string?> _bucket = new("--bucket") { Description = "S3 bucket name (source=s3)." };
-    private readonly Option<string?> _region = new("--region") { Description = "AWS region (source=s3)." };
-    private readonly Option<string?> _serviceUrl = new("--service-url") { Description = "S3-compatible service URL (source=s3)." };
+    private readonly Option<string> _bucket = new("--bucket") { Required = true, Description = "S3 bucket name." };
+    private readonly Option<string?> _region = new("--region") { Description = "AWS region." };
+    private readonly Option<string?> _serviceUrl = new("--service-url") { Description = "S3-compatible service URL." };
 
     public string Name => "s3";
     public string Description => "Amazon S3 / S3-compatible";
 
-    public IEnumerable<Option> GetOptions()
-    {
-        yield return _bucket;
-        yield return _region;
-        yield return _serviceUrl;
-    }
+    public IEnumerable<Option> GetOptions() => [_bucket, _region, _serviceUrl];
 
     public IRequestSource CreateSource(ParseResult parseResult)
     {
-        var bucket = parseResult.GetValue(_bucket)
-            ?? throw new InvalidOperationException("--bucket is required for source=s3.");
+        var bucket = parseResult.GetRequiredValue(_bucket);
         var region = parseResult.GetValue(_region);
         var serviceUrl = parseResult.GetValue(_serviceUrl);
 
@@ -53,4 +45,6 @@ internal sealed class AmazonS3SourceProvider : IReplaySourceProvider, IDisposabl
         _client = new AmazonS3Client(s3Config);
         return new AmazonS3Sink(_client, options, NullLogger<AmazonS3Sink>.Instance);
     }
+
+    public void Dispose() => _client?.Dispose();
 }

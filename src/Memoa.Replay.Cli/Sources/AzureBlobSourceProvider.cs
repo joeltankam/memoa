@@ -7,25 +7,19 @@ namespace Memoa.Replay.Cli.Sources;
 
 internal sealed class AzureBlobSourceProvider : IReplaySourceProvider
 {
-    private readonly Option<string?> _connectionString = new("--connection-string", ["-c"]) { Description = "Azure Storage connection string (source=azure)." };
-    private readonly Option<string> _container = new("--container") { Description = "Blob container name (source=azure).", DefaultValueFactory = _ => "memoa-requests" };
-    private readonly Option<string?> _prefix = new("--prefix") { Description = "Blob prefix (source=azure)." };
+    private readonly Option<string> _connectionString = new("--connection-string", "-c") { Required = true, Description = "Azure Storage connection string." };
+    private readonly Option<string> _container = new("--container") { Description = "Blob container name.", DefaultValueFactory = _ => "memoa-requests" };
+    private readonly Option<string?> _prefix = new("--prefix") { Description = "Blob prefix." };
 
     public string Name => "azure";
     public string Description => "Azure Blob Storage";
 
-    public IEnumerable<Option> GetOptions()
-    {
-        yield return _connectionString;
-        yield return _container;
-        yield return _prefix;
-    }
+    public IEnumerable<Option> GetOptions() => [_connectionString, _container, _prefix];
 
     public IRequestSource CreateSource(ParseResult parseResult)
     {
-        var connectionString = parseResult.GetValue(_connectionString)
-            ?? throw new InvalidOperationException("--connection-string is required for source=azure.");
-        var container = parseResult.GetValue(_container)!;
+        var connectionString = parseResult.GetRequiredValue(_connectionString);
+        var container = parseResult.GetRequiredValue(_container);
         var prefix = parseResult.GetValue(_prefix);
 
         var options = new AzureBlobStorageSinkOptions

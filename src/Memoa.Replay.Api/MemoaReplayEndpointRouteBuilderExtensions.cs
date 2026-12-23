@@ -31,10 +31,7 @@ public static class MemoaReplayEndpointRouteBuilderExtensions
             throw new InvalidOperationException("Invalid replay job limits or default timeline mode.");
         }
 
-        if (options.TargetBaseUrl is not null &&
-            (!Uri.TryCreate(options.TargetBaseUrl, UriKind.Absolute, out var target) ||
-             target.Scheme is not ("http" or "https") || target.UserInfo.Length != 0 ||
-             target.PathAndQuery != "/" || target.Fragment.Length != 0))
+        if (options.TargetBaseUrl is not null && !ReplayHttp.TryOrigin(options.TargetBaseUrl, out _))
         {
             throw new InvalidOperationException("TargetBaseUrl must be an HTTP(S) origin without credentials, path, query or fragment.");
         }

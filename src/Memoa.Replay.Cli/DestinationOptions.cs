@@ -15,7 +15,7 @@ internal sealed class DestinationOptions
     private readonly Option<string> _secret = new("--auth-oauth-client-secret") { Description = "OAuth client secret." };
     private readonly Option<string> _scope = new("--auth-oauth-scope") { Description = "OAuth scope." };
 
-    public DestinationOptions(Command command)
+    public void AddTo(Command command)
     {
         command.Add(_target);
         command.Add(_timeline);
@@ -31,32 +31,38 @@ internal sealed class DestinationOptions
 
     public ReplayOptions Parse(ParseResult parse)
     {
-        if (!TryHttpUrl(parse.GetValue(_target), out var target) || target!.PathAndQuery != "/" || target.Fragment.Length != 0)
-            throw new ArgumentException("--target must be an HTTP(S) origin with no path, query, credentials or fragment.");
+        if (!ReplayHttp.TryOrigin(parse.GetValue(_target), out var target))
+        {
+            throw new UsageException("--target must be an HTTP(S) origin with no path, query, credentials or fragment.");
+        }
 
         var mode = parse.GetValue(_timeline)?.ToLowerInvariant() switch
         {
             null or "none" => TimelineMode.None,
             "relative" => TimelineMode.Relative,
-            _ => throw new ArgumentException("--timeline must be none or relative.")
+            _ => throw new UsageException("--timeline must be none or relative.")
         };
         var parallelism = parse.GetValue(_parallelism);
         var delay = parse.GetValue(_delay);
         if (parallelism < 1 || delay < 0)
-            throw new ArgumentException("Use positive --parallelism and non-negative --delay.");
+        {
+            throw new UsageException("Use positive --parallelism and non-negative --delay.");
+        }
+
         if (mode == TimelineMode.Relative && (parallelism != 1 || delay != 0))
-            throw new ArgumentException("Relative timing requires --parallelism 1 and --delay 0.");
+        {
+            throw new UsageException("Relative timing requires --parallelism 1 and --delay 0.");
+        }
 
         return new ReplayOptions
         {
-            Mode = mode, Parallelism = parallelism, DelayMs = delay,
-            TargetBaseUrl = target.AbsoluteUri, Authentication = ReadAuthentication(parse)
+            Mode = mode,
+            Parallelism = parallelism,
+            DelayMs = delay,
+            TargetBaseUrl = target.AbsoluteUri,
+            Authentication = ReadAuthentication(parse)
         };
     }
-
-    private static bool TryHttpUrl(string? value, out Uri? uri) =>
-        Uri.TryCreate(value, UriKind.Absolute, out uri) &&
-        uri.Scheme is "http" or "https" && uri.UserInfo.Length == 0;
 
     private ReplayAuthentication? ReadAuthentication(ParseResult parse)
     {
@@ -66,30 +72,42 @@ internal sealed class DestinationOptions
         var client = parse.GetValue(_client);
         var secret = parse.GetValue(_secret);
         var scope = parse.GetValue(_scope);
-        var oauth = endpoint != null || client != null || secret != null || scope != null;
-        if ((token != null ? 1 : 0) + (header != null ? 1 : 0) + (oauth ? 1 : 0) > 1)
-            throw new ArgumentException("Choose one authentication method.");
+        var oauth = endpoint is not null || client is not null || secret is not null || scope is not null;
+        if ((token is not null ? 1 : 0) + (header is not null ? 1 : 0) + (oauth ? 1 : 0) > 1)
+        {
+            throw new UsageException("Choose one authentication method.");
+        }
 
         if (oauth)
         {
-            if (!TryHttpUrl(endpoint, out _) || string.IsNullOrWhiteSpace(client) || string.IsNullOrWhiteSpace(secret))
-                throw new ArgumentException("OAuth requires a token URL, client ID and client secret.");
+            if (!ReplayHttp.TryUrl(endpoint, out _) || string.IsNullOrWhiteSpace(client) || string.IsNullOrWhiteSpace(secret))
+            {
+                throw new UsageException("OAuth requires a token URL, client ID and client secret.");
+            }
+
             return new ReplayAuthentication
             {
                 OAuthClientCredentials = new() { TokenEndpoint = endpoint!, ClientId = client, ClientSecret = secret, Scope = scope }
             };
         }
-        if (header != null)
+
+        if (header is not null)
         {
             var parts = header.Split(':', 2, StringSplitOptions.TrimEntries);
             if (parts.Length != 2 || parts.Any(string.IsNullOrWhiteSpace) || header.Contains('\r') || header.Contains('\n'))
-                throw new ArgumentException("--auth-header must be Name:Value.");
+            {
+                throw new UsageException("--auth-header must be Name:Value.");
+            }
+
             using var check = new HttpRequestMessage();
             if (!check.Headers.TryAddWithoutValidation(parts[0], parts[1]))
-                throw new ArgumentException("Invalid authentication header name.");
+            {
+                throw new UsageException("Invalid authentication header name.");
+            }
+
             return new ReplayAuthentication { HeaderName = parts[0], HeaderValue = parts[1] };
         }
 
-        return token == null ? null : new ReplayAuthentication { BearerToken = token };
+        return token is null ? null : new ReplayAuthentication { BearerToken = token };
     }
 }

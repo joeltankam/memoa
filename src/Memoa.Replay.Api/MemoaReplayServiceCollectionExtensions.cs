@@ -1,7 +1,7 @@
 using Memoa.Replay.Api.Internal;
 using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Memoa.Replay.Api;
 
@@ -31,7 +31,7 @@ public static class MemoaReplayServiceCollectionExtensions
         services.AddSingleton(options);
         services.AddSingleton<ReplayJobTracker>();
         services.AddHttpClient("MemoaReplay")
-            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
+            .ConfigurePrimaryHttpMessageHandler(ReplayHttp.CreateHandler);
 
         return services;
     }

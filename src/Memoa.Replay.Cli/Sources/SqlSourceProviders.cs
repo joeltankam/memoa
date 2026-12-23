@@ -24,7 +24,7 @@ internal sealed class SqliteSourceProvider : ISqlSourceProvider
     {
         var connection = new SqliteConnectionStringBuilder
         {
-            DataSource = parseResult.GetValue(_database)!,
+            DataSource = parseResult.GetRequiredValue(_database),
             Mode = apply ? SqliteOpenMode.ReadWrite : SqliteOpenMode.ReadOnly,
             Pooling = false
         };
@@ -48,7 +48,7 @@ internal sealed class PostgreSqlSourceProvider : ISqlSourceProvider
     private PostgreSqlSink Open(ParseResult parseResult)
     {
         var connection = parseResult.GetValue(_connection) ?? Environment.GetEnvironmentVariable("MEMOA_POSTGRES")
-            ?? throw new InvalidOperationException("Set MEMOA_POSTGRES or supply --connection-string.");
+            ?? throw new UsageException("Set MEMOA_POSTGRES or supply --connection-string.");
         return new PostgreSqlSink(connection, createTable: false);
     }
 }

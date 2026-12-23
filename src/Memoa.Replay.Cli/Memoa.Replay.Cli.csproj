@@ -20,6 +20,7 @@
     <ProjectReference Include="../Memoa.Sinks.PostgreSql/Memoa.Sinks.PostgreSql.csproj" />
     <ProjectReference Include="..\Memoa.Core\Memoa.Core.csproj" />
     <ProjectReference Include="..\Memoa.Replay.Core\Memoa.Replay.Core.csproj" />
+    <Compile Include="../Shared/ReplayHttp.cs" Link="Internal/ReplayHttp.cs" />
     <ProjectReference Include="..\Memoa.Sinks.AmazonS3\Memoa.Sinks.AmazonS3.csproj" />
     <ProjectReference Include="..\Memoa.Sinks.AzureBlobStorage\Memoa.Sinks.AzureBlobStorage.csproj" />
     <ProjectReference Include="..\Memoa.Sinks.File\Memoa.Sinks.File.csproj" />
