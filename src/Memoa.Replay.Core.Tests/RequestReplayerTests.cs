@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using FluentAssertions;
+using Memoa.Replay.Authentication;
 using Microsoft.Extensions.Logging.Abstractions;
 using NUnit.Framework;
 
@@ -423,6 +424,32 @@ internal class RequestReplayerTests
 
     // ── Body forwarding ───────────────────────────────────────────────────────
 
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task ReplayAsync_RejectsMalformedContentBeforeAuthenticationAndContinues(bool dryRun)
+    {
+        var invalidType = new RecordedBody { Text = "body", ContentType = "invalid type", Length = 4 };
+        var invalidBytes = new RecordedBody { Base64Bytes = "?", ContentType = "application/octet-stream", Length = 1 };
+        var handler = new FakeHttpMessageHandler();
+        var authenticated = 0;
+        using var sut = CreateReplayer(handler, new ReplayOptions
+        {
+            DryRun = dryRun,
+            Authentication = new() { ConfigureRequest = _ => authenticated++ }
+        });
+
+        var records = ToAsyncEnumerable([
+            CreateRequest("POST", body: invalidType),
+            CreateRequest("POST", body: invalidBytes),
+            CreateRequest()
+        ]);
+        var result = await sut.ReplayAsync(records, null, CancellationToken.None);
+
+        result.Should().Be(new ReplayResult(3, 1, 2));
+        authenticated.Should().Be(dryRun ? 0 : 1);
+        handler.CapturedRequests.Should().HaveCount(dryRun ? 0 : 1);
+    }
+
     [Test]
     public async Task ReplayAsync_ShouldForwardTextBody()
     {
@@ -481,6 +508,62 @@ internal class RequestReplayerTests
     }
 
     // ── Authentication ────────────────────────────────────────────────────────
+
+    [Test]
+    public async Task ReplayAsync_CustomProviderPrecedesOAuthAndStaticCredentialsAndCallbackRunsLast()
+    {
+        var handler = new FakeHttpMessageHandler();
+        string? configuredToken = null;
+        using var sut = CreateReplayer(handler, new ReplayOptions
+        {
+            Authentication = new ReplayAuthentication
+            {
+                Provider = new StaticBearerTokenProvider("provider-token"),
+                OAuthClientCredentials = new OAuthClientCredentialsOptions(),
+                BearerToken = "static-token",
+                HeaderName = "X-Credential",
+                HeaderValue = "static-value",
+                ConfigureRequest = message =>
+                {
+                    configuredToken = message.Headers.Authorization?.Parameter;
+                    message.Headers.Authorization = new AuthenticationHeaderValue("Bearer", "callback-token");
+                }
+            }
+        });
+
+        await sut.ReplayAsync(ToAsyncEnumerable([CreateRequest()]), null, CancellationToken.None);
+
+        configuredToken.Should().Be("provider-token");
+        var headers = handler.CapturedRequests.Single().Headers;
+        headers.Authorization!.Parameter.Should().Be("callback-token");
+        headers.Contains("X-Credential").Should().BeFalse();
+    }
+
+    [Test]
+    public async Task ReplayAsync_DisposesContentAfterAuthenticationFailure()
+    {
+        var handler = new FakeHttpMessageHandler();
+        HttpContent? captured = null;
+        using var sut = CreateReplayer(handler, new ReplayOptions
+        {
+            Authentication = new ReplayAuthentication
+            {
+                ConfigureRequest = message =>
+                {
+                    captured = message.Content;
+                    throw new InvalidOperationException("Credentials unavailable");
+                }
+            }
+        });
+        var body = new RecordedBody { Text = "payload", ContentType = "text/plain", Length = 7 };
+        var result = await sut.ReplayAsync(ToAsyncEnumerable([CreateRequest("POST", body: body)]), null, CancellationToken.None);
+
+        result.Failed.Should().Be(1);
+        handler.CapturedRequests.Should().BeEmpty();
+        captured.Should().NotBeNull();
+        Func<Task> read = () => captured!.ReadAsStringAsync();
+        await read.Should().ThrowAsync<ObjectDisposedException>();
+    }
 
     [Test]
     public async Task ReplayAsync_ShouldApplyBearerToken_WhenAuthenticationConfigured()
@@ -603,6 +686,29 @@ internal class RequestReplayerTests
 
     // ── Sorting ───────────────────────────────────────────────────────────────
 
+    [TestCase(TimelineMode.None)]
+    [TestCase(TimelineMode.Relative)]
+    public async Task ReplayAsync_PreservesSourceOrderForTiedTimestamps(TimelineMode mode)
+    {
+        var handler = new FakeHttpMessageHandler();
+        using var sut = CreateReplayer(handler, new ReplayOptions
+        {
+            Mode = mode,
+            Parallelism = mode == TimelineMode.Relative ? 4 : 1,
+            DelayMs = mode == TimelineMode.Relative ? 60_000 : 0
+        });
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        var records = Enumerable.Range(0, 40)
+            .Select(i => CreateRequest(path: $"/{i}", capturedAt: DateTimeOffset.UnixEpoch.AddTicks(i % 2)))
+            .ToArray();
+
+        await sut.ReplayAsync(ToAsyncEnumerable(records), null, timeout.Token);
+
+        var expected = records.Where((_, index) => index % 2 == 0)
+            .Concat(records.Where((_, index) => index % 2 != 0));
+        handler.CapturedRequests.Select(m => m.RequestUri!.AbsolutePath).Should().Equal(expected.Select(r => r.Path));
+    }
+
     [Test]
     public async Task ReplayAsync_ShouldSortRequestsByTimestamp_BeforeSending()
     {
@@ -721,6 +827,27 @@ internal class RequestReplayerTests
     }
 
     // ── Cancellation ──────────────────────────────────────────────────────────
+
+    [Test]
+    public async Task ReplayAsync_StopsCollectingWhenSourceIgnoresCancellation()
+    {
+        using var cancellation = new CancellationTokenSource();
+        var handler = new FakeHttpMessageHandler();
+        using var sut = CreateReplayer(handler);
+
+        async IAsyncEnumerable<RecordedRequest> ReadAsync()
+        {
+            yield return CreateRequest();
+            await cancellation.CancelAsync();
+            yield return CreateRequest();
+            throw new InvalidOperationException("Read continued after cancellation");
+        }
+
+        var replay = () => sut.ReplayAsync(ReadAsync(), null, cancellation.Token);
+
+        await replay.Should().ThrowAsync<OperationCanceledException>();
+        handler.CapturedRequests.Should().BeEmpty();
+    }
 
     [Test]
     public async Task ReplayAsync_ShouldThrow_WhenCancelledBeforeStart()

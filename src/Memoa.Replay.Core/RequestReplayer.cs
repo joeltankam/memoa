@@ -1,6 +1,5 @@
 using System.Net.Http.Headers;
 using System.Runtime.CompilerServices;
-using System.Text;
 using Memoa.Replay.Authentication;
 using Microsoft.Extensions.Logging;
 
@@ -17,18 +16,15 @@ public sealed class RequestReplayer : IDisposable
     /// </summary>
     public const string ReplayHeader = "X-Memoa-Replay";
 
-    private static readonly HashSet<string> ExcludedHeaders = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ReplayHeader, "Host", "Authorization", "Proxy-Authorization", "Cookie", "X-Api-Key",
-        "Connection", "Keep-Alive", "Proxy-Connection", "TE", "Trailer", "Transfer-Encoding", "Upgrade"
-    };
-
     private readonly HttpClient _httpClient;
     private readonly ReplayOptions _options;
     private readonly ILogger<RequestReplayer> _logger;
     private OAuthClientCredentialsProvider? _oauthProvider;
     private object? _oauthLock;
 
+    /// <summary>
+    /// Creates a replayer using the caller's HTTP client. The caller retains ownership of the client.
+    /// </summary>
     public RequestReplayer(HttpClient httpClient, ReplayOptions options, ILogger<RequestReplayer> logger)
     {
         _httpClient = httpClient;
@@ -37,7 +33,8 @@ public sealed class RequestReplayer : IDisposable
     }
 
     /// <summary>
-    /// Replays all requests from the given source, respecting the configured timeline and parallelism options.
+    /// Replays the selection in timestamp order. Equal timestamps preserve source order.
+    /// With multiple workers, requests can complete in a different order.
     /// </summary>
     /// <param name="requests">An async stream of captured requests to replay.</param>
     /// <param name="onOutcome">Optional callback invoked after each request is replayed (or skipped in dry-run mode).</param>
@@ -48,84 +45,28 @@ public sealed class RequestReplayer : IDisposable
         Action<ReplayOutcome>? onOutcome,
         CancellationToken cancellationToken)
     {
-        var sorted = await CollectAndSortAsync(requests, _options.MaxRequests, _options.DeduplicateById, cancellationToken).ConfigureAwait(false);
-
-        if (sorted.Count == 0)
+        var selected = await CollectAndSortAsync(requests, _options.MaxRequests, _options.DeduplicateById, cancellationToken)
+            .ConfigureAwait(false);
+        if (selected.Count == 0)
         {
             return new ReplayResult(0, 0, 0);
         }
 
-        return _options.Mode switch
-        {
-            TimelineMode.Relative => await ReplayRelativeAsync(sorted, onOutcome, cancellationToken).ConfigureAwait(false),
-            _ => await ReplayParallelAsync(sorted, onOutcome, cancellationToken).ConfigureAwait(false)
-        };
-    }
-
-    private async Task<ReplayResult> ReplayRelativeAsync(
-        List<RecordedRequest> sorted,
-        Action<ReplayOutcome>? onOutcome,
-        CancellationToken cancellationToken)
-    {
-        var total = sorted.Count;
-        var succeeded = 0;
-        var failed = 0;
-
-        for (var i = 0; i < sorted.Count; i++)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-
-            if (i > 0)
-            {
-                var delta = sorted[i].CapturedAtUtc - sorted[i - 1].CapturedAtUtc;
-                if (delta > TimeSpan.Zero)
-                {
-                    _logger.LogDebug("Timeline delay: {Delay}ms before request {RequestId}", delta.TotalMilliseconds, sorted[i].Id);
-                    await Task.Delay(delta, cancellationToken).ConfigureAwait(false);
-                }
-            }
-
-            var outcome = await ReplaySingleAsync(sorted[i], cancellationToken).ConfigureAwait(false);
-            if (outcome.Success)
-            {
-                succeeded++;
-            }
-            else
-            {
-                failed++;
-            }
-
-            onOutcome?.Invoke(outcome);
-        }
-
-        return new ReplayResult(total, succeeded, failed);
-    }
-
-    private async Task<ReplayResult> ReplayParallelAsync(
-        List<RecordedRequest> sorted,
-        Action<ReplayOutcome>? onOutcome,
-        CancellationToken cancellationToken)
-    {
-        var total = sorted.Count;
-        var succeeded = 0;
-        var failed = 0;
-
+        var relative = _options.Mode == TimelineMode.Relative;
         var parallelOptions = new ParallelOptions
         {
-            MaxDegreeOfParallelism = Math.Max(1, _options.Parallelism),
+            MaxDegreeOfParallelism = relative ? 1 : Math.Max(1, _options.Parallelism),
             CancellationToken = cancellationToken
         };
 
-        // Parallel.ForEachAsync serializes MoveNextAsync across its bounded workers.
-        // Pacing the source spaces dispatches without a trailing delay or a task per record.
-        await Parallel.ForEachAsync(PaceAsync(sorted, _options.DelayMs, cancellationToken), parallelOptions, async (request, token) =>
+        // MoveNextAsync is serialized. With one worker a relative delay begins only
+        // after the preceding response, while fixed delays pace concurrent dispatches.
+        var failed = 0;
+        var paced = PaceAsync(selected, relative, _options.DelayMs, cancellationToken);
+        await Parallel.ForEachAsync(paced, parallelOptions, async (request, token) =>
         {
             var outcome = await ReplaySingleAsync(request, token).ConfigureAwait(false);
-            if (outcome.Success)
-            {
-                Interlocked.Increment(ref succeeded);
-            }
-            else
+            if (!outcome.Success)
             {
                 Interlocked.Increment(ref failed);
             }
@@ -133,22 +74,78 @@ public sealed class RequestReplayer : IDisposable
             onOutcome?.Invoke(outcome);
         }).ConfigureAwait(false);
 
-        return new ReplayResult(total, succeeded, failed);
+        return new ReplayResult(selected.Count, selected.Count - failed, failed);
     }
 
-    private static async IAsyncEnumerable<RecordedRequest> PaceAsync(
-        List<RecordedRequest> requests, int delayMs,
-        [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    public void Dispose()
     {
-        for (var index = 0; index < requests.Count; index++)
+        _oauthProvider?.Dispose();
+    }
+
+    private static async Task<IReadOnlyList<RecordedRequest>> CollectAndSortAsync(
+        IAsyncEnumerable<RecordedRequest> requests,
+        int? maxRequests,
+        bool deduplicate,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (maxRequests is < 0)
         {
-            if (index > 0 && delayMs > 0)
+            throw new ArgumentOutOfRangeException(nameof(maxRequests));
+        }
+
+        if (maxRequests == 0)
+        {
+            return [];
+        }
+
+        var selected = new List<RecordedRequest>();
+        var seen = deduplicate ? new HashSet<Guid>() : null;
+        var ordered = true;
+        var read = 0;
+        await foreach (var request in requests.WithCancellation(cancellationToken).ConfigureAwait(false))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (seen is null || seen.Add(request.Id))
             {
-                await Task.Delay(delayMs, cancellationToken).ConfigureAwait(false);
+                ordered = ordered && (selected.Count == 0 || selected[^1].CapturedAtUtc <= request.CapturedAtUtc);
+                selected.Add(request);
             }
 
+            // The read limit applies before deduplication and sorting.
+            if (++read == maxRequests)
+            {
+                break;
+            }
+        }
+
+        // Skip the extra sort and allocation for already chronological sources.
+        // OrderBy is stable, so simultaneous captures retain their source order.
+        return ordered ? selected : selected.OrderBy(static request => request.CapturedAtUtc).ToArray();
+    }
+
+    private async IAsyncEnumerable<RecordedRequest> PaceAsync(
+        IReadOnlyList<RecordedRequest> requests,
+        bool relative,
+        int delayMs,
+        [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        var fixedDelay = TimeSpan.FromMilliseconds(delayMs);
+        for (var index = 0; index < requests.Count; index++)
+        {
             cancellationToken.ThrowIfCancellationRequested();
-            yield return requests[index];
+            var request = requests[index];
+            if (index > 0)
+            {
+                var delay = relative ? request.CapturedAtUtc - requests[index - 1].CapturedAtUtc : fixedDelay;
+                if (delay > TimeSpan.Zero)
+                {
+                    _logger.LogDebug("Timeline delay: {Delay}ms before request {RequestId}", delay.TotalMilliseconds, request.Id);
+                    await Task.Delay(delay, cancellationToken).ConfigureAwait(false);
+                }
+            }
+
+            yield return request;
         }
     }
 
@@ -156,22 +153,18 @@ public sealed class RequestReplayer : IDisposable
     {
         try
         {
-            if (request.Body?.Truncated == true)
-                return new ReplayOutcome(request, false, null, "Refusing to replay a truncated request body.");
+            using var message = new HttpRequestMessage();
+            var error = ReplayRequestBuilder.Prepare(message, request, _options);
+            if (error is not null)
+            {
+                return new ReplayOutcome(request, false, null, error);
+            }
 
-            if (request.Body?.Redacted == true)
-                return new ReplayOutcome(request, false, null, "Refusing to replay a redacted request body.");
-
-            if (_options.CompareStatus && request.Response is null)
-                return new ReplayOutcome(request, false, null, "Missing recorded response status.");
-
-            using var message = BuildHttpRequestMessage(request);
             if (_options.DryRun)
             {
                 _logger.LogInformation("[DRY-RUN] {Method} {Path}", request.Method, request.Path);
                 return new ReplayOutcome(request, true, null, null);
             }
-
 
             await ApplyAuthenticationAsync(message, cancellationToken).ConfigureAwait(false);
             using var response = await _httpClient.SendAsync(
@@ -194,60 +187,6 @@ public sealed class RequestReplayer : IDisposable
         }
     }
 
-    private HttpRequestMessage BuildHttpRequestMessage(RecordedRequest request)
-    {
-        var method = new HttpMethod(request.Method);
-        var uri = $"{request.Path}{request.QueryString ?? ""}";
-        if (!uri.StartsWith('/') || uri.StartsWith("//", StringComparison.Ordinal) || uri.StartsWith("/\\", StringComparison.Ordinal))
-        {
-            throw new InvalidOperationException("Replay requires a path relative to the configured target origin.");
-        }
-        var message = new HttpRequestMessage(method, uri);
-
-        // Add replay indicator header
-        message.Headers.TryAddWithoutValidation(ReplayHeader, "true");
-
-        if (request.Headers is not null)
-        {
-            var connectionHeaders = request.Headers
-                .Where(h => h.Key.Equals("Connection", StringComparison.OrdinalIgnoreCase))
-                .SelectMany(h => h.Value)
-                .SelectMany(value => value.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
-                .ToHashSet(StringComparer.OrdinalIgnoreCase);
-
-            foreach (var (key, values) in request.Headers)
-            {
-                if (key.StartsWith("Content-", StringComparison.OrdinalIgnoreCase) ||
-                    ExcludedHeaders.Contains(key) || connectionHeaders.Contains(key) ||
-                    key.Equals(_options.Authentication?.HeaderName, StringComparison.OrdinalIgnoreCase))
-                {
-                    continue;
-                }
-
-                message.Headers.TryAddWithoutValidation(key, values);
-            }
-        }
-
-        if (request.Body is not null)
-        {
-            if (request.Body.Text is not null)
-            {
-                message.Content = new StringContent(request.Body.Text, Encoding.UTF8);
-            }
-            else if (request.Body.Base64Bytes is not null)
-            {
-                message.Content = new ByteArrayContent(Convert.FromBase64String(request.Body.Base64Bytes));
-            }
-
-            if (message.Content is not null && request.Body.ContentType is not null)
-            {
-                message.Content.Headers.ContentType = MediaTypeHeaderValue.Parse(request.Body.ContentType);
-            }
-        }
-
-        return message;
-    }
-
     private async ValueTask ApplyAuthenticationAsync(HttpRequestMessage message, CancellationToken cancellationToken)
     {
         var auth = _options.Authentication;
@@ -256,29 +195,24 @@ public sealed class RequestReplayer : IDisposable
             return;
         }
 
-        // Priority 1: Explicit provider (highest precedence)
         if (auth.Provider is not null)
         {
             await auth.Provider.AuthenticateAsync(message, cancellationToken).ConfigureAwait(false);
         }
-        // Priority 2: OAuth client credentials (auto-creates provider)
         else if (auth.OAuthClientCredentials is not null)
         {
             var provider = GetOrCreateOAuthProvider(auth.OAuthClientCredentials);
             await provider.AuthenticateAsync(message, cancellationToken).ConfigureAwait(false);
         }
-        // Priority 3: Static bearer token
         else if (!string.IsNullOrEmpty(auth.BearerToken))
         {
             message.Headers.Authorization = new AuthenticationHeaderValue("Bearer", auth.BearerToken);
         }
-        // Priority 4: Static header
         else if (!string.IsNullOrEmpty(auth.HeaderName) && !string.IsNullOrEmpty(auth.HeaderValue))
         {
             message.Headers.TryAddWithoutValidation(auth.HeaderName, auth.HeaderValue);
         }
 
-        // Always invoke ConfigureRequest last (allows additional customization)
         auth.ConfigureRequest?.Invoke(message);
     }
 
@@ -286,34 +220,5 @@ public sealed class RequestReplayer : IDisposable
     {
         return _oauthProvider ?? LazyInitializer.EnsureInitialized(ref _oauthProvider, ref _oauthLock,
             () => new OAuthClientCredentialsProvider(options, _httpClient));
-    }
-
-    private static async Task<List<RecordedRequest>> CollectAndSortAsync(
-        IAsyncEnumerable<RecordedRequest> requests,
-        int? maxRequests,
-        bool deduplicate,
-        CancellationToken cancellationToken)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        if (maxRequests is < 0) throw new ArgumentOutOfRangeException(nameof(maxRequests));
-        if (maxRequests == 0) return [];
-
-        var list = new List<RecordedRequest>();
-        var seen = deduplicate ? new HashSet<Guid>() : null;
-        var remaining = maxRequests;
-
-        await foreach (var request in requests.WithCancellation(cancellationToken).ConfigureAwait(false))
-        {
-            if (seen is null || seen.Add(request.Id)) list.Add(request);
-            if (--remaining == 0) break;
-        }
-
-        list.Sort((a, b) => a.CapturedAtUtc.CompareTo(b.CapturedAtUtc));
-        return list;
-    }
-
-    public void Dispose()
-    {
-        _oauthProvider?.Dispose();
     }
 }

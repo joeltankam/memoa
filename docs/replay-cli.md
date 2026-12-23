@@ -44,9 +44,11 @@ Replace `preview` with `run` and add `--target` to send requests.
 | `--deduplicate` | Keep the first occurrence of each request ID within the selection. |
 | `--compare-status` | Require a recorded response. For live replay, fail on any difference from its HTTP status code. |
 
-The engine buffers the selection and sorts by capture time. Use `--take` to
-limit memory. Deduplication resets between invocations. It can reduce duplicate
-replay after storage retries but cannot make a write idempotent on the target.
+The engine buffers the selection and sorts by capture time, preserving source
+order for equal timestamps. With multiple workers, requests can finish out of
+order. Use `--take` to limit memory. Deduplication resets between invocations.
+It can reduce duplicate replay after storage retries but cannot make a write
+idempotent on the target.
 
 ## Send to an isolated environment
 

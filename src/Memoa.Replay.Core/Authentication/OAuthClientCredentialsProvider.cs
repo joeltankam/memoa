@@ -14,8 +14,8 @@ public sealed class OAuthClientCredentialsProvider : IReplayAuthenticationProvid
     private readonly bool _ownsHttpClient;
     private readonly SemaphoreSlim _semaphore = new(1, 1);
 
-    private string? _cachedToken;
-    private DateTimeOffset _tokenExpiresAt;
+    // Readers outside the lock must see the token and its refresh time together.
+    private volatile CachedToken? _cachedToken;
 
     public OAuthClientCredentialsProvider(OAuthClientCredentialsOptions options)
         : this(options, new HttpClient(), ownsHttpClient: true)
@@ -60,18 +60,18 @@ public sealed class OAuthClientCredentialsProvider : IReplayAuthenticationProvid
 
     private async Task<string> GetTokenAsync(CancellationToken cancellationToken)
     {
-        if (_cachedToken is not null && DateTimeOffset.UtcNow < _tokenExpiresAt)
+        if (_cachedToken is { IsCurrent: true } cached)
         {
-            return _cachedToken;
+            return cached.Value;
         }
 
         await _semaphore.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            // Double-check after acquiring lock
-            if (_cachedToken is not null && DateTimeOffset.UtcNow < _tokenExpiresAt)
+            // Another worker may have refreshed while this one waited.
+            if (_cachedToken is { IsCurrent: true } refreshed)
             {
-                return _cachedToken;
+                return refreshed.Value;
             }
 
             return await AcquireTokenAsync(cancellationToken).ConfigureAwait(false);
@@ -119,8 +119,7 @@ public sealed class OAuthClientCredentialsProvider : IReplayAuthenticationProvid
             ? TimeSpan.FromSeconds(expiresInElement.GetInt32())
             : TimeSpan.FromHours(1);
 
-        _cachedToken = accessToken;
-        _tokenExpiresAt = DateTimeOffset.UtcNow + expiresIn - _options.ExpiryBuffer;
+        _cachedToken = new CachedToken(accessToken, DateTimeOffset.UtcNow + expiresIn - _options.ExpiryBuffer);
 
         return accessToken;
     }
@@ -132,5 +131,11 @@ public sealed class OAuthClientCredentialsProvider : IReplayAuthenticationProvid
         {
             _httpClient.Dispose();
         }
+    }
+
+    private sealed class CachedToken(string value, DateTimeOffset refreshAt)
+    {
+        public string Value { get; } = value;
+        public bool IsCurrent => DateTimeOffset.UtcNow < refreshAt;
     }
 }
