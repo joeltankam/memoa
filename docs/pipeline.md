@@ -40,6 +40,7 @@ builder.Services.AddMemoa(options =>
 **Characteristics:**
 
 - Each sink is attempted before the middleware returns. Failed writes are logged and counted
+- A timeout local to one sink lets later sinks proceed. Cancelling the HTTP request stops further delivery
 - Adds latency to every captured request (depends on sink performance)
 - Simpler model — no background workers
 - Suitable when the caller can afford to wait for each sink

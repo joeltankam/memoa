@@ -3,6 +3,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
 
 namespace Memoa;
 
@@ -44,6 +45,7 @@ public static class MemoaServiceCollectionExtensions
             {
                 options.Filters.Methods.Clear();
             }
+
             if (filters.GetSection(nameof(MemoaFilterOptions.PathIncludePatterns)).GetChildren().Any())
             {
                 options.Filters.PathIncludePatterns.Clear();
@@ -55,48 +57,32 @@ public static class MemoaServiceCollectionExtensions
 
     private static IMemoaBuilder AddCoreServices(IServiceCollection services, IConfiguration? configuration)
     {
-        // Register the pipeline implementations
-        services.TryAddSingleton<InlineRequestPipeline>();
-        services.TryAddSingleton<BackgroundRequestPipeline>();
-
-        // Register the pipeline factory that chooses based on options
-        services.TryAddSingleton<IRequestPipeline>(sp =>
+        services.TryAddSingleton<IRequestPipeline>(static provider =>
         {
-            var options = sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<MemoaOptions>>().Value;
-            return options.Pipeline.Mode switch
-            {
-                PipelineMode.Inline => sp.GetRequiredService<InlineRequestPipeline>(),
-                PipelineMode.Background => sp.GetRequiredService<BackgroundRequestPipeline>(),
-                _ => sp.GetRequiredService<BackgroundRequestPipeline>()
-            };
+            var options = provider.GetRequiredService<IOptions<MemoaOptions>>().Value;
+            return options.Pipeline.Mode == PipelineMode.Inline
+                ? ActivatorUtilities.CreateInstance<InlineRequestPipeline>(provider)
+                : ActivatorUtilities.CreateInstance<BackgroundRequestPipeline>(provider);
         });
 
-        // Register background pipeline as hosted service when in background mode
-        services.AddSingleton<IHostedService>(sp =>
-        {
-            var options = sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<MemoaOptions>>().Value;
-            if (options.Pipeline.Mode == PipelineMode.Background)
-            {
-                return sp.GetRequiredService<BackgroundRequestPipeline>();
-            }
-
-            // Return a no-op hosted service for inline mode
-            return new NoOpHostedService();
-        });
-
+        // AddHostedService registers the adapter once even when AddMemoa is
+        // called by multiple modules. DI owns the selected pipeline only once.
+        services.AddHostedService<PipelineHost>();
         return new MemoaBuilder(services, configuration);
     }
 
-    private sealed class NoOpHostedService : IHostedService
+    private sealed class PipelineHost(IRequestPipeline pipeline) : IHostedService
     {
+        private readonly IHostedService? _worker = pipeline as IHostedService;
+
         public Task StartAsync(CancellationToken cancellationToken)
         {
-            return Task.CompletedTask;
+            return _worker?.StartAsync(cancellationToken) ?? Task.CompletedTask;
         }
 
         public Task StopAsync(CancellationToken cancellationToken)
         {
-            return Task.CompletedTask;
+            return _worker?.StopAsync(cancellationToken) ?? Task.CompletedTask;
         }
     }
 }

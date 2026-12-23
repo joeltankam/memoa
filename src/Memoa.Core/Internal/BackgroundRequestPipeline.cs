@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Threading.Channels;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -13,7 +12,7 @@ namespace Memoa.Internal;
 internal sealed class BackgroundRequestPipeline : IRequestPipeline, IHostedService, IDisposable
 {
     private readonly Channel<RecordedRequest> _channel;
-    private readonly IEnumerable<IRequestSink> _sinks;
+    private readonly SinkWriter _writer;
     private readonly ILogger<BackgroundRequestPipeline> _logger;
     private readonly MemoaPipelineOptions _options;
     private readonly CancellationTokenSource _cts = new();
@@ -24,14 +23,10 @@ internal sealed class BackgroundRequestPipeline : IRequestPipeline, IHostedServi
         IOptions<MemoaOptions> options,
         ILogger<BackgroundRequestPipeline> logger)
     {
-        _sinks = sinks;
         _logger = logger;
         _options = options.Value.Pipeline;
 
-        if (_options.MaxSinkRetries is < 0 or > 10)
-        {
-            throw new ArgumentOutOfRangeException(nameof(options), "MaxSinkRetries must be between zero and ten.");
-        }
+        _writer = new SinkWriter(sinks, logger, _options.MaxSinkRetries, _options.ShouldRetry);
 
         var channelOptions = new BoundedChannelOptions(_options.ChannelCapacity)
         {
@@ -68,7 +63,6 @@ internal sealed class BackgroundRequestPipeline : IRequestPipeline, IHostedServi
             return ValueTask.CompletedTask;
         }
 
-        // If TryWrite failed and mode is Wait, use async write
         if (_options.FullMode == ChannelFullMode.Wait)
         {
             return WriteWithWaitAsync(request, cancellationToken);
@@ -161,7 +155,7 @@ internal sealed class BackgroundRequestPipeline : IRequestPipeline, IHostedServi
             await foreach (var request in _channel.Reader.ReadAllAsync(cancellationToken).ConfigureAwait(false))
             {
                 MemoaDiagnostics.ChannelQueueSize.Add(-1);
-                await WriteSinksAsync(request, cancellationToken).ConfigureAwait(false);
+                await _writer.WriteAsync(request, cancellationToken).ConfigureAwait(false);
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -174,70 +168,6 @@ internal sealed class BackgroundRequestPipeline : IRequestPipeline, IHostedServi
         }
 
         _logger.LogDebug("Memoa background worker {WorkerId} stopped", workerId);
-    }
-
-    private async Task WriteSinksAsync(RecordedRequest request, CancellationToken cancellationToken)
-    {
-        foreach (var sink in _sinks)
-        {
-            using var activity = MemoaDiagnostics.ActivitySource.StartActivity("memoa.sink.write");
-            activity?.SetTag("memoa.sink.type", sink.GetType().Name);
-            activity?.SetTag("memoa.request.id", request.Id.ToString());
-
-            var sw = Stopwatch.StartNew();
-            try
-            {
-                if (_options.MaxSinkRetries == 0)
-                {
-                    await sink.WriteAsync(request, cancellationToken).ConfigureAwait(false);
-                }
-                else
-                {
-                    await WriteWithRetriesAsync(sink, request, cancellationToken).ConfigureAwait(false);
-                }
-                sw.Stop();
-
-                MemoaDiagnostics.RequestsWritten.Add(1);
-                MemoaDiagnostics.SinkWriteDuration.Record(sw.Elapsed.TotalMilliseconds,
-                    new KeyValuePair<string, object?>("memoa.sink.type", sink.GetType().Name));
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
-            {
-                sw.Stop();
-                MemoaDiagnostics.RequestsFailed.Add(1);
-                activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
-
-                _logger.LogError(ex, "Failed to write request {RequestId} to sink {SinkType}",
-                    request.Id, sink.GetType().Name);
-            }
-        }
-    }
-
-    private async ValueTask WriteWithRetriesAsync(IRequestSink sink, RecordedRequest request, CancellationToken cancellationToken)
-    {
-        for (var attempt = 0; ; attempt++)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            try
-            {
-                await sink.WriteAsync(request, cancellationToken).ConfigureAwait(false);
-                return;
-            }
-            catch (Exception ex) when (attempt < _options.MaxSinkRetries && !cancellationToken.IsCancellationRequested)
-            {
-                var transient = _options.ShouldRetry?.Invoke(sink, ex)
-                    ?? (ex is IOException or TimeoutException or HttpRequestException { StatusCode: null }
-                        or TaskCanceledException { InnerException: TimeoutException });
-                if (!transient) throw;
-
-                // Exponential backoff with jitter prevents synchronized retries across workers.
-                var ceilingMs = Math.Min(5000, 100 << attempt);
-                var delayMs = Random.Shared.Next(ceilingMs / 2, ceilingMs + 1);
-                await Task.Delay(delayMs, cancellationToken).ConfigureAwait(false);
-                MemoaDiagnostics.SinkRetries.Add(1,
-                    new KeyValuePair<string, object?>("memoa.sink.type", sink.GetType().Name));
-            }
-        }
     }
 
     public void Dispose()

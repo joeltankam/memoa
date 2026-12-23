@@ -10,79 +10,64 @@ namespace Memoa.Tests;
 internal class InlineRequestPipelineTests
 {
     [Test]
-    public async Task SubmitAsync_ShouldWriteToAllSinks()
+    public async Task SubmitAsync_WritesInRegistrationOrder()
     {
-        // Arrange
         var request = CreateRecordedRequest();
-        var cancellationToken = new CancellationTokenSource().Token;
+        var calls = new List<string>();
+        var first = new Mock<IRequestSink>();
+        var second = new Mock<IRequestSink>();
+        first.Setup(s => s.WriteAsync(request, CancellationToken.None))
+            .Callback(() => calls.Add("first")).Returns(ValueTask.CompletedTask);
+        second.Setup(s => s.WriteAsync(request, CancellationToken.None))
+            .Callback(() => calls.Add("second")).Returns(ValueTask.CompletedTask);
 
-        var sink1Mock = new Mock<IRequestSink>(MockBehavior.Strict);
-        sink1Mock
-            .Setup(s => s.WriteAsync(It.Is<RecordedRequest>(r => r.Id == request.Id), It.IsAny<CancellationToken>()))
-            .Returns(ValueTask.CompletedTask)
-            .Verifiable();
+        await CreatePipeline(first.Object, second.Object).SubmitAsync(request, CancellationToken.None);
 
-        var sink2Mock = new Mock<IRequestSink>(MockBehavior.Strict);
-        sink2Mock
-            .Setup(s => s.WriteAsync(It.Is<RecordedRequest>(r => r.Id == request.Id), It.IsAny<CancellationToken>()))
-            .Returns(ValueTask.CompletedTask)
-            .Verifiable();
+        calls.Should().Equal("first", "second");
+    }
 
-        var sut = new InlineRequestPipeline(
-            [sink1Mock.Object, sink2Mock.Object],
-            NullLogger<InlineRequestPipeline>.Instance);
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task SubmitAsync_ContinuesAfterSinkFailureOrLocalTimeout(bool localTimeout)
+    {
+        var request = CreateRecordedRequest();
+        var failing = new Mock<IRequestSink>();
+        var healthy = new Mock<IRequestSink>();
+        Exception failure = localTimeout ? new OperationCanceledException("Sink timeout") : new IOException("Sink failure");
+        failing.Setup(s => s.WriteAsync(request, CancellationToken.None)).ThrowsAsync(failure);
+        healthy.Setup(s => s.WriteAsync(request, CancellationToken.None)).Returns(ValueTask.CompletedTask);
 
-        // Act
-        await sut.SubmitAsync(request, cancellationToken);
+        await CreatePipeline(failing.Object, healthy.Object).SubmitAsync(request, CancellationToken.None);
 
-        // Assert
-        sink1Mock.VerifyAll();
-        sink2Mock.VerifyAll();
+        failing.Verify(s => s.WriteAsync(request, CancellationToken.None), Times.Once);
+        healthy.Verify(s => s.WriteAsync(request, CancellationToken.None), Times.Once);
     }
 
     [Test]
-    public async Task SubmitAsync_ShouldContinueToNextSink_WhenOneFails()
+    public async Task SubmitAsync_PropagatesCallerCancellationBeforeLaterSinks()
     {
-        // Arrange
+        using var cancellation = new CancellationTokenSource();
         var request = CreateRecordedRequest();
+        var first = new Mock<IRequestSink>();
+        var second = new Mock<IRequestSink>();
+        first.Setup(s => s.WriteAsync(request, cancellation.Token))
+            .Returns(async () => await cancellation.CancelAsync());
 
-        var failingSinkMock = new Mock<IRequestSink>(MockBehavior.Strict);
-        failingSinkMock
-            .Setup(s => s.WriteAsync(It.IsAny<RecordedRequest>(), It.IsAny<CancellationToken>()))
-            .ThrowsAsync(new InvalidOperationException("Sink failure"))
-            .Verifiable();
-
-        var successSinkMock = new Mock<IRequestSink>(MockBehavior.Strict);
-        successSinkMock
-            .Setup(s => s.WriteAsync(It.Is<RecordedRequest>(r => r.Id == request.Id), It.IsAny<CancellationToken>()))
-            .Returns(ValueTask.CompletedTask)
-            .Verifiable();
-
-        var sut = new InlineRequestPipeline(
-            [failingSinkMock.Object, successSinkMock.Object],
-            NullLogger<InlineRequestPipeline>.Instance);
-
-        // Act
-        await sut.SubmitAsync(request, CancellationToken.None);
-
-        // Assert
-        failingSinkMock.VerifyAll();
-        successSinkMock.VerifyAll();
+        var pipeline = CreatePipeline(first.Object, second.Object);
+        Func<Task> submit = () => pipeline.SubmitAsync(request, cancellation.Token).AsTask();
+        await submit.Should().ThrowAsync<OperationCanceledException>();
+        second.VerifyNoOtherCalls();
     }
 
     [Test]
-    public async Task SubmitAsync_ShouldHandleNoSinks()
+    public async Task SubmitAsync_HandlesNoSinks()
     {
-        // Arrange
-        var sut = new InlineRequestPipeline(
-            [],
-            NullLogger<InlineRequestPipeline>.Instance);
+        await CreatePipeline().SubmitAsync(CreateRecordedRequest(), CancellationToken.None);
+    }
 
-        // Act
-        var act = async () => await sut.SubmitAsync(CreateRecordedRequest(), CancellationToken.None);
-
-        // Assert
-        await act.Should().NotThrowAsync();
+    private static InlineRequestPipeline CreatePipeline(params IRequestSink[] sinks)
+    {
+        return new InlineRequestPipeline(sinks, NullLogger<InlineRequestPipeline>.Instance);
     }
 
     private static RecordedRequest CreateRecordedRequest()

@@ -61,7 +61,7 @@ Memoa uses `Microsoft.Extensions.Logging` with structured log messages:
 | Debug | `Memoa.Internal.BackgroundRequestPipeline` | "Dropped captured request {RequestId} ({Reason})" |
 | Warning | `Memoa.*Sink` | "Failed to deserialize file {FilePath}, skipping" |
 | Information | `Memoa.Internal.BackgroundRequestPipeline` | "Starting {WorkerCount} Memoa background pipeline worker(s)" |
-| Error | `Memoa.Internal.BackgroundRequestPipeline` | "Error writing request {RequestId} to sink {SinkType}" |
+| Error | `Memoa.Internal.BackgroundRequestPipeline` | "Failed to write request {RequestId} to sink {SinkType}" |
 
 ### Configuring Log Levels
 

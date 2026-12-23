@@ -113,21 +113,37 @@ internal class MemoaServiceCollectionExtensionsTests
         pipeline.Should().BeOfType<BackgroundRequestPipeline>();
     }
 
-    [Test]
-    public void AddMemoa_ShouldRegisterHostedService_WhenModeIsBackground()
+    [TestCase(PipelineMode.Background)]
+    [TestCase(PipelineMode.Inline)]
+    public async Task RepeatedRegistration_DeliversOnceWithASingleHostedService(PipelineMode mode)
     {
-        // Arrange
-        var services = new ServiceCollection();
-        services.AddLogging();
+        var services = new ServiceCollection().AddLogging();
         services.AddMemoa();
+        services.AddMemoa(options => options.Pipeline.Mode = mode);
+        var sink = new Mock<IRequestSink>();
+        sink.Setup(s => s.WriteAsync(It.IsAny<RecordedRequest>(), It.IsAny<CancellationToken>()))
+            .Returns(ValueTask.CompletedTask);
+        services.AddSingleton(sink.Object);
 
-        var sp = services.BuildServiceProvider();
+        using var provider = services.BuildServiceProvider();
+        var service = provider.GetServices<IHostedService>().Single();
+        var pipeline = provider.GetRequiredService<IRequestPipeline>();
+        var request = new RecordedRequest
+        {
+            Id = Guid.NewGuid(),
+            CapturedAtUtc = DateTimeOffset.UtcNow,
+            Method = "GET",
+            Scheme = "https",
+            Host = "localhost",
+            Path = "/",
+            Protocol = "HTTP/2"
+        };
 
-        // Act
-        var hostedServices = sp.GetServices<IHostedService>().ToList();
+        await service.StartAsync(CancellationToken.None);
+        await pipeline.SubmitAsync(request, CancellationToken.None);
+        await service.StopAsync(CancellationToken.None);
 
-        // Assert
-        hostedServices.Should().ContainSingle(s => s is BackgroundRequestPipeline);
+        sink.Verify(s => s.WriteAsync(request, It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Test]

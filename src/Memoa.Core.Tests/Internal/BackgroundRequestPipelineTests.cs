@@ -14,7 +14,6 @@ internal class BackgroundRequestPipelineTests
     [Test]
     public async Task SubmitAsync_ShouldDeliverRequestToSink()
     {
-        // Arrange
         var delivered = new TaskCompletionSource<RecordedRequest>();
         var sinkMock = new Mock<IRequestSink>(MockBehavior.Strict);
         sinkMock
@@ -40,7 +39,6 @@ internal class BackgroundRequestPipelineTests
 
         var request = CreateRecordedRequest();
 
-        // Act
         await sut.StartAsync(CancellationToken.None);
         await sut.SubmitAsync(request, CancellationToken.None);
 
@@ -49,7 +47,6 @@ internal class BackgroundRequestPipelineTests
 
         await sut.StopAsync(CancellationToken.None);
 
-        // Assert
         result.Id.Should().Be(request.Id);
         sinkMock.VerifyAll();
     }
@@ -57,7 +54,6 @@ internal class BackgroundRequestPipelineTests
     [Test]
     public async Task StopAsync_ShouldDrainChannel()
     {
-        // Arrange
         var count = 0;
         var sinkMock = new Mock<IRequestSink>(MockBehavior.Strict);
         sinkMock
@@ -80,7 +76,6 @@ internal class BackgroundRequestPipelineTests
             Options.Create(options),
             NullLogger<BackgroundRequestPipeline>.Instance);
 
-        // Act
         await sut.StartAsync(CancellationToken.None);
         for (var i = 0; i < 10; i++)
         {
@@ -89,14 +84,12 @@ internal class BackgroundRequestPipelineTests
 
         await sut.StopAsync(CancellationToken.None);
 
-        // Assert
         count.Should().Be(10);
     }
 
     [Test]
     public async Task SubmitAsync_ShouldNotThrow_WhenChannelIsFullAndModeIsDropWrite()
     {
-        // Arrange — tiny channel, no consumers running
         var options = new MemoaOptions
         {
             Pipeline = new MemoaPipelineOptions
@@ -114,35 +107,19 @@ internal class BackgroundRequestPipelineTests
             Options.Create(options),
             NullLogger<BackgroundRequestPipeline>.Instance);
 
-        // Do NOT start the pipeline — channel will fill up
-
-        // Act — fill the channel, then try one more
+        // Leave the worker stopped to make saturation deterministic.
         await sut.SubmitAsync(CreateRecordedRequest(), CancellationToken.None);
 
         var act = async () => await sut.SubmitAsync(CreateRecordedRequest(), CancellationToken.None);
 
-        // Assert
         await act.Should().NotThrowAsync();
     }
 
     [Test]
     public async Task Pipeline_ShouldContinueProcessing_WhenSinkThrows()
     {
-        // Arrange
         var callCount = 0;
         var sinkMock = new Mock<IRequestSink>(MockBehavior.Strict);
-        sinkMock
-            .Setup(s => s.WriteAsync(It.IsAny<RecordedRequest>(), It.IsAny<CancellationToken>()))
-            .Callback<RecordedRequest, CancellationToken>((_, _) =>
-            {
-                var current = Interlocked.Increment(ref callCount);
-                if (current == 1)
-                {
-                    throw new InvalidOperationException("Transient failure");
-                }
-            })
-            .Returns(ValueTask.CompletedTask);
-
         var secondDelivered = new TaskCompletionSource();
         sinkMock
             .Setup(s => s.WriteAsync(It.IsAny<RecordedRequest>(), It.IsAny<CancellationToken>()))
@@ -172,7 +149,6 @@ internal class BackgroundRequestPipelineTests
             Options.Create(options),
             NullLogger<BackgroundRequestPipeline>.Instance);
 
-        // Act
         await sut.StartAsync(CancellationToken.None);
         await sut.SubmitAsync(CreateRecordedRequest(), CancellationToken.None);
         await sut.SubmitAsync(CreateRecordedRequest(), CancellationToken.None);
@@ -182,8 +158,7 @@ internal class BackgroundRequestPipelineTests
 
         await sut.StopAsync(CancellationToken.None);
 
-        // Assert — both requests were processed
-        callCount.Should().BeGreaterThanOrEqualTo(2);
+        callCount.Should().Be(2);
     }
 
     [TestCase(ChannelFullMode.DropWrite, true, "full")]
@@ -210,7 +185,10 @@ internal class BackgroundRequestPipelineTests
             Interlocked.Add(ref dropped, delta);
             foreach (var tag in tags)
             {
-                if (tag.Key == "memoa.drop.reason") reason = tag.Value as string;
+                if (tag.Key == "memoa.drop.reason")
+                {
+                    reason = tag.Value as string;
+                }
             }
         });
         listener.Start();
