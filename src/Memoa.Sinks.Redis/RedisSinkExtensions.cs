@@ -1,3 +1,4 @@
+using Memoa.Sinks.Internal;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -22,21 +23,11 @@ public static class RedisSinkExtensions
         string connectionString,
         Action<RedisSinkOptions>? configure = null)
     {
+        ArgumentException.ThrowIfNullOrWhiteSpace(connectionString);
         var options = new RedisSinkOptions { ConnectionString = connectionString };
         configure?.Invoke(options);
 
-        sinkBuilder.Services.AddSingleton(options);
-        sinkBuilder.Services.AddSingleton<IConnectionMultiplexer>(_ =>
-            ConnectionMultiplexer.Connect(connectionString));
-        sinkBuilder.Services.AddSingleton<IRequestSink>(sp =>
-        {
-            return new RedisSink(
-                sp.GetRequiredService<IConnectionMultiplexer>(),
-                sp.GetRequiredService<RedisSinkOptions>(),
-                sp.GetRequiredService<ILogger<RedisSink>>());
-        });
-
-        return sinkBuilder;
+        return Register(sinkBuilder, options, connectionString);
     }
 
     /// <summary>
@@ -52,21 +43,12 @@ public static class RedisSinkExtensions
         var options = new RedisSinkOptions();
         configure?.Invoke(options);
 
-        sinkBuilder.Services.AddSingleton(options);
-        sinkBuilder.Services.AddSingleton<IRequestSink>(sp =>
-        {
-            return new RedisSink(
-                sp.GetRequiredService<IConnectionMultiplexer>(),
-                sp.GetRequiredService<RedisSinkOptions>(),
-                sp.GetRequiredService<ILogger<RedisSink>>());
-        });
-
-        return sinkBuilder;
+        return Register(sinkBuilder, options, connectionString: null);
     }
 
     /// <summary>
     /// Configures Memoa to write captured requests to a Redis Stream using configuration.
-    /// Requires a <c>ConnectionString</c> property in the bound configuration section.
+    /// Uses a pre-registered <see cref="IConnectionMultiplexer"/> if the section has no <c>ConnectionString</c>.
     /// </summary>
     /// <param name="sinkBuilder">The sink builder.</param>
     /// <param name="configuration">The configuration section to bind <see cref="RedisSinkOptions"/> from.</param>
@@ -78,21 +60,27 @@ public static class RedisSinkExtensions
         var options = new RedisSinkOptions();
         configuration.Bind(options);
 
-        if (!string.IsNullOrEmpty(options.ConnectionString))
-        {
-            sinkBuilder.Services.AddSingleton<IConnectionMultiplexer>(_ =>
-                ConnectionMultiplexer.Connect(options.ConnectionString));
-        }
+        return Register(sinkBuilder, options, options.ConnectionString);
+    }
 
-        sinkBuilder.Services.AddSingleton(options);
-        sinkBuilder.Services.AddSingleton<IRequestSink>(sp =>
-        {
-            return new RedisSink(
-                sp.GetRequiredService<IConnectionMultiplexer>(),
-                sp.GetRequiredService<RedisSinkOptions>(),
-                sp.GetRequiredService<ILogger<RedisSink>>());
-        });
+    private static MemoaSinkBuilder Register(
+        MemoaSinkBuilder builder,
+        RedisSinkOptions options,
+        string? connectionString)
+    {
+        var services = builder.Services;
+        services.AddSingleton(options);
 
-        return sinkBuilder;
+        Func<IServiceProvider, IConnectionMultiplexer> getClient = string.IsNullOrEmpty(connectionString)
+            ? static sp => sp.GetRequiredService<IConnectionMultiplexer>()
+            : SinkClient<IConnectionMultiplexer>.Register(services, options,
+                () => ConnectionMultiplexer.Connect(connectionString), preferHost: false);
+
+        services.AddSingleton<IRequestSink>(sp => new RedisSink(
+            getClient(sp),
+            options,
+            sp.GetRequiredService<ILogger<RedisSink>>()));
+
+        return builder;
     }
 }

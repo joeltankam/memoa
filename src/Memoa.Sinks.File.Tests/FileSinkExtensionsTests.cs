@@ -1,5 +1,6 @@
 using FluentAssertions;
 using Memoa.Sinks.File;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using NUnit.Framework;
 
@@ -11,18 +12,15 @@ internal class FileSinkExtensionsTests
     [Test]
     public void FileSystem_WithDirectory_ShouldRegisterFileSinkAsRequestSink()
     {
-        // Arrange
         var services = new ServiceCollection();
         services.AddLogging();
         var builder = services.AddMemoa();
 
-        // Act
         builder.WriteTo.FileSystem("/tmp/requests");
 
-        var sp = services.BuildServiceProvider();
+        using var sp = services.BuildServiceProvider();
         var sinks = sp.GetServices<IRequestSink>().ToList();
 
-        // Assert
         sinks.Should().ContainSingle();
         sinks[0].Should().BeOfType<FileSink>();
     }
@@ -30,22 +28,19 @@ internal class FileSinkExtensionsTests
     [Test]
     public void FileSystem_WithDirectory_ShouldApplyConfigureAction()
     {
-        // Arrange
         var services = new ServiceCollection();
         services.AddLogging();
         var builder = services.AddMemoa();
 
-        // Act
         builder.WriteTo.FileSystem("/tmp/requests", opts =>
         {
             opts.IndentJson = false;
             opts.FileNameFormat = "{id}.json";
         });
 
-        var sp = services.BuildServiceProvider();
+        using var sp = services.BuildServiceProvider();
         var options = sp.GetRequiredService<FileSinkOptions>();
 
-        // Assert
         options.OutputDirectory.Should().Be("/tmp/requests");
         options.IndentJson.Should().BeFalse();
         options.FileNameFormat.Should().Be("{id}.json");
@@ -54,40 +49,34 @@ internal class FileSinkExtensionsTests
     [Test]
     public void FileSystem_WithoutDirectory_ShouldUseDefaultDirectory()
     {
-        // Arrange
         var services = new ServiceCollection();
         services.AddLogging();
         var builder = services.AddMemoa();
 
-        // Act
         builder.WriteTo.FileSystem();
 
-        var sp = services.BuildServiceProvider();
+        using var sp = services.BuildServiceProvider();
         var options = sp.GetRequiredService<FileSinkOptions>();
 
-        // Assert
         options.OutputDirectory.Should().Be("./memoa-requests");
     }
 
     [Test]
     public void FileSystem_WithoutDirectory_ShouldApplyConfigureAction()
     {
-        // Arrange
         var services = new ServiceCollection();
         services.AddLogging();
         var builder = services.AddMemoa();
 
-        // Act
         builder.WriteTo.FileSystem(opts =>
         {
             opts.OutputDirectory = "/custom";
             opts.IndentJson = false;
         });
 
-        var sp = services.BuildServiceProvider();
+        using var sp = services.BuildServiceProvider();
         var options = sp.GetRequiredService<FileSinkOptions>();
 
-        // Assert
         options.OutputDirectory.Should().Be("/custom");
         options.IndentJson.Should().BeFalse();
     }
@@ -95,15 +84,56 @@ internal class FileSinkExtensionsTests
     [Test]
     public void FileSystem_ShouldReturnSinkBuilderForChaining()
     {
-        // Arrange
         var services = new ServiceCollection();
         services.AddLogging();
         var builder = services.AddMemoa();
 
-        // Act
         var result = builder.WriteTo.FileSystem("/tmp/requests");
 
-        // Assert — returns same builder for chaining
         result.Should().BeSameAs(builder.WriteTo);
+    }
+
+    [Test]
+    public async Task FileSystem_WritesToEachConfiguredDirectory()
+    {
+        var root = Directory.CreateTempSubdirectory("memoa-multi-");
+        try
+        {
+            var first = Path.Combine(root.FullName, "first");
+            var second = Path.Combine(root.FullName, "second");
+            var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["OutputDirectory"] = second,
+                ["FileNameFormat"] = "second-{id}.json"
+            }).Build();
+            var services = new ServiceCollection();
+            services.AddLogging();
+            services.AddMemoa().WriteTo
+                .FileSystem(first, options => options.FileNameFormat = "first-{id}.json")
+                .FileSystem(configuration);
+
+            using var provider = services.BuildServiceProvider();
+            var request = new RecordedRequest
+            {
+                Id = Guid.NewGuid(),
+                CapturedAtUtc = DateTimeOffset.UtcNow,
+                Method = "GET",
+                Scheme = "https",
+                Host = "example.invalid",
+                Path = "/hello",
+                Protocol = "HTTP/2"
+            };
+            foreach (var sink in provider.GetServices<IRequestSink>())
+            {
+                await sink.WriteAsync(request, CancellationToken.None);
+            }
+
+            Directory.GetFiles(first).Should().Equal(Path.Combine(first, $"first-{request.Id}.json"));
+            Directory.GetFiles(second).Should().Equal(Path.Combine(second, $"second-{request.Id}.json"));
+        }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
     }
 }

@@ -7,13 +7,13 @@ public sealed class AzureBlobStorageSinkOptions
 {
     /// <summary>
     /// The connection string for the Azure Blob Storage account.
-    /// Ignored when <see cref="ServiceUri"/> is set (use DefaultAzureCredential or a named client instead).
+    /// Omit it in configuration to use a host-registered <c>BlobServiceClient</c>.
     /// </summary>
     public string? ConnectionString { get; set; }
 
     /// <summary>
-    /// The URI of the Blob service endpoint. When set, <see cref="ConnectionString"/> is ignored
-    /// and authentication falls back to <c>DefaultAzureCredential</c> or a registered <c>BlobServiceClient</c>.
+    /// Retained for compatibility. Setting this property alone does not configure a client.
+    /// For identity-based access, configure the endpoint and credentials on a registered <c>BlobServiceClient</c>.
     /// </summary>
     public Uri? ServiceUri { get; set; }
 

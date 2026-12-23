@@ -22,23 +22,11 @@ public static class AzureBlobStorageSinkExtensions
         string connectionString,
         Action<AzureBlobStorageSinkOptions>? configure = null)
     {
+        ArgumentException.ThrowIfNullOrWhiteSpace(connectionString);
         var options = new AzureBlobStorageSinkOptions { ConnectionString = connectionString };
         configure?.Invoke(options);
 
-        sinkBuilder.Services.AddSingleton(options);
-        sinkBuilder.Services.AddSingleton(sp =>
-        {
-            return new BlobContainerClient(connectionString, options.ContainerName);
-        });
-        sinkBuilder.Services.AddSingleton<IRequestSink>(sp =>
-        {
-            return new AzureBlobStorageSink(
-                sp.GetRequiredService<BlobContainerClient>(),
-                sp.GetRequiredService<AzureBlobStorageSinkOptions>(),
-                sp.GetRequiredService<ILogger<AzureBlobStorageSink>>());
-        });
-
-        return sinkBuilder;
+        return Register(sinkBuilder, options, connectionString);
     }
 
     /// <summary>
@@ -55,26 +43,12 @@ public static class AzureBlobStorageSinkExtensions
         var options = new AzureBlobStorageSinkOptions();
         configure?.Invoke(options);
 
-        sinkBuilder.Services.AddSingleton(options);
-        sinkBuilder.Services.AddSingleton(sp =>
-        {
-            var serviceClient = sp.GetRequiredService<BlobServiceClient>();
-            return serviceClient.GetBlobContainerClient(options.ContainerName);
-        });
-        sinkBuilder.Services.AddSingleton<IRequestSink>(sp =>
-        {
-            return new AzureBlobStorageSink(
-                sp.GetRequiredService<BlobContainerClient>(),
-                sp.GetRequiredService<AzureBlobStorageSinkOptions>(),
-                sp.GetRequiredService<ILogger<AzureBlobStorageSink>>());
-        });
-
-        return sinkBuilder;
+        return Register(sinkBuilder, options, connectionString: null);
     }
 
     /// <summary>
     /// Configures Memoa to write captured requests to Azure Blob Storage using configuration.
-    /// Requires a <c>ConnectionString</c> property in the bound configuration section.
+    /// Uses a pre-registered <see cref="BlobServiceClient"/> if the section has no <c>ConnectionString</c>.
     /// </summary>
     /// <param name="sinkBuilder">The sink builder.</param>
     /// <param name="configuration">The configuration section to bind <see cref="AzureBlobStorageSinkOptions"/> from.</param>
@@ -86,25 +60,32 @@ public static class AzureBlobStorageSinkExtensions
         var options = new AzureBlobStorageSinkOptions();
         configuration.Bind(options);
 
-        sinkBuilder.Services.AddSingleton(options);
-        sinkBuilder.Services.AddSingleton(sp =>
+        return Register(sinkBuilder, options, options.ConnectionString);
+    }
+
+    private static MemoaSinkBuilder Register(
+        MemoaSinkBuilder builder,
+        AzureBlobStorageSinkOptions options,
+        string? connectionString)
+    {
+        builder.Services.AddSingleton(options);
+        builder.Services.AddKeyedSingleton<BlobContainerClient>(options, (sp, _) =>
         {
-            if (!string.IsNullOrEmpty(options.ConnectionString))
+            if (!string.IsNullOrEmpty(connectionString))
             {
-                return new BlobContainerClient(options.ConnectionString, options.ContainerName);
+                return new BlobContainerClient(connectionString, options.ContainerName);
             }
 
-            var serviceClient = sp.GetRequiredService<BlobServiceClient>();
-            return serviceClient.GetBlobContainerClient(options.ContainerName);
-        });
-        sinkBuilder.Services.AddSingleton<IRequestSink>(sp =>
-        {
-            return new AzureBlobStorageSink(
-                sp.GetRequiredService<BlobContainerClient>(),
-                sp.GetRequiredService<AzureBlobStorageSinkOptions>(),
-                sp.GetRequiredService<ILogger<AzureBlobStorageSink>>());
+            return sp.GetRequiredService<BlobServiceClient>().GetBlobContainerClient(options.ContainerName);
         });
 
-        return sinkBuilder;
+        // Retain direct access to the non-disposable SDK clients as before.
+        builder.Services.AddSingleton(sp => sp.GetRequiredKeyedService<BlobContainerClient>(options));
+        builder.Services.AddSingleton<IRequestSink>(sp => new AzureBlobStorageSink(
+            sp.GetRequiredKeyedService<BlobContainerClient>(options),
+            options,
+            sp.GetRequiredService<ILogger<AzureBlobStorageSink>>()));
+
+        return builder;
     }
 }

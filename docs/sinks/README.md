@@ -29,6 +29,12 @@ builder.Services.AddMemoa()
     .Sqlite("Data Source=traffic.db");
 ```
 
+You can register the same storage type more than once. Each registration keeps
+its own settings, including the directory, bucket, container or stream key.
+Register a shared `IAmazonS3` before calling `AmazonS3` to use it across buckets.
+For Redis, pass a connection string for a dedicated connection or omit it to
+use the application's default `IConnectionMultiplexer`.
+
 When more than one sink can read, choose an explicit `IRequestSource` for
 the [replay API](../replay-api.md). The [CLI](../replay-cli.md) selects one
 source per command. All built-in readers apply the same inclusive capture

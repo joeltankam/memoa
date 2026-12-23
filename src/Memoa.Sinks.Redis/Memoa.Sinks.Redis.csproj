@@ -13,6 +13,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Memoa.Core\Memoa.Core.csproj" />
+    <Compile Include="../Shared/SinkClient.cs" Link="Internal/SinkClient.cs" />
   </ItemGroup>
 
 </Project>

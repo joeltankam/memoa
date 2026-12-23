@@ -21,18 +21,11 @@ public static class FileSinkExtensions
         string outputDirectory,
         Action<FileSinkOptions>? configure = null)
     {
-        var options = new FileSinkOptions { OutputDirectory = outputDirectory };
-        configure?.Invoke(options);
-
-        sinkBuilder.Services.AddSingleton(options);
-        sinkBuilder.Services.AddSingleton<IRequestSink>(sp =>
+        return sinkBuilder.FileSystem(options =>
         {
-            return new FileSink(
-                sp.GetRequiredService<FileSinkOptions>(),
-                sp.GetRequiredService<ILogger<FileSink>>());
+            options.OutputDirectory = outputDirectory;
+            configure?.Invoke(options);
         });
-
-        return sinkBuilder;
     }
 
     /// <summary>
@@ -50,11 +43,7 @@ public static class FileSinkExtensions
 
         sinkBuilder.Services.AddSingleton(options);
         sinkBuilder.Services.AddSingleton<IRequestSink>(sp =>
-        {
-            return new FileSink(
-                sp.GetRequiredService<FileSinkOptions>(),
-                sp.GetRequiredService<ILogger<FileSink>>());
-        });
+            new FileSink(options, sp.GetRequiredService<ILogger<FileSink>>()));
 
         return sinkBuilder;
     }
@@ -69,17 +58,6 @@ public static class FileSinkExtensions
         this MemoaSinkBuilder sinkBuilder,
         IConfiguration configuration)
     {
-        var options = new FileSinkOptions();
-        configuration.Bind(options);
-
-        sinkBuilder.Services.AddSingleton(options);
-        sinkBuilder.Services.AddSingleton<IRequestSink>(sp =>
-        {
-            return new FileSink(
-                sp.GetRequiredService<FileSinkOptions>(),
-                sp.GetRequiredService<ILogger<FileSink>>());
-        });
-
-        return sinkBuilder;
+        return sinkBuilder.FileSystem(options => configuration.Bind(options));
     }
 }

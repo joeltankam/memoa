@@ -1,7 +1,8 @@
 # Amazon S3
 
 Reference `Memoa.Sinks.AmazonS3`. Configure AWS credentials independently
-of the capture settings. A registered `IAmazonS3` client takes precedence.
+of the capture settings. Register `IAmazonS3` before calling `AmazonS3` to share a
+client. Otherwise each registration creates a client for its own endpoint.
 
 ```csharp
 using Memoa;
