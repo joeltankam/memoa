@@ -1,29 +1,43 @@
 # Memoa documentation
 
-[Run the first capture](getting-started.md) · [Try a sample](samples.md) · [Upgrade an existing app](migration.md)
+[Repository](../README.md) · [Samples](samples.md) · [Troubleshooting](troubleshooting.md) · [Migration](migration.md) · [Changelog](../CHANGELOG.md)
 
-## Capture
+**New to Memoa?** [Capture and preview your first request](getting-started.md) with a local ASP.NET Core app.
+The guides describe `master`. Libraries and the replay CLI support .NET 8 and .NET 10. Building the repository requires the .NET 10 SDK.
 
-| Task | Guide |
+## Choose a workflow
+
+| I want to… | Follow these guides |
 | --- | --- |
-| Limit traffic to chosen routes and methods | [Filters and globs](filtering.md) |
-| Control bodies, headers, query strings and sampling | [Configuration reference](configuration.md) |
-| Pick storage, logging and retention | [Compare sinks](sinks/README.md) |
-| Handle bursts and temporary storage outages | [Queue capacity, retries and shutdown](pipeline.md) |
+| Reproduce a bug | [Capture one route](filtering.md) → [Preview the selection](replay-cli.md#select-recordings) → [Replay safely](operations.md#replay-safely) |
+| Check a new deployment | [Record response status](configuration.md) → [Compare deployments](replay-cli.md#compare-deployments) |
+| Automate a replay | [Host the API](replay-api.md) → [Limit concurrent jobs](replay-api.md#bound-memory-and-concurrency) |
+| Investigate missing data | [Find the symptom](troubleshooting.md) → [Read the metrics](observability.md) → [Tune delivery](pipeline.md) |
+| Limit sensitive data | [Redact JSON](configuration.md#redact-json-fields) → [Set retention](operations.md#set-a-retention-policy) |
 
-## Inspect and replay
+## Capture and storage
 
-Begin with a small selection of GET requests. Preview it before connecting to an isolated test environment.
+- [Configuration reference](configuration.md) covers defaults, `appsettings.json`, environment overrides and field exclusions.
+- [Filtering](filtering.md) explains path globs, HTTP methods and sampling.
+- [Delivery pipeline](pipeline.md) covers inline writes, bounded queues, retries, duplicates and shutdown.
+- [Compare sinks](sinks/README.md) to choose storage, combine destinations or log to Serilog.
 
-- [Replay CLI](replay-cli.md) covers sources, filters, authentication and timing.
-- [Replay API](replay-api.md) covers protected endpoints and job management.
-- [Operations](operations.md) covers recovery and replay isolation.
-- [SQL retention](sinks/sql.md#expire-old-recordings) shows how to preview and prune a bounded batch.
+| Local and relational | Object storage | Streams and logs |
+| --- | --- | --- |
+| [Files](sinks/file.md) | [Azure Blob](sinks/azure-blob-storage.md) | [Redis Streams](sinks/redis.md) |
+| [SQLite](sinks/sql.md#sqlite) · [PostgreSQL](sinks/sql.md#postgresql) | [Amazon S3](sinks/amazon-s3.md) | [Serilog](sinks/README.md#serilog) |
 
-## Deploy and extend
+## Replay and operations
 
-- [Metrics and traces](observability.md) and [Kubernetes demo with Prometheus and Grafana](../deploy/demo/README.md)
-- [Architecture](architecture.md) and [custom sinks](custom-sinks.md)
-- [Performance case study and reproducible benchmark](benchmarks.md)
-- [Build and test](../README.md#development) and [CI workflow](../.github/workflows/ci.yml)
-- [Package verification and release builds](releases.md) and [changelog](../CHANGELOG.md)
+- [CLI reference](replay-cli.md) covers `sources`, `preview`, `run` and `prune`.
+- [REST API](replay-api.md) covers authentication, selections, job status and cancellation.
+- [Operations](operations.md) covers access, retention, recovery and replay isolation.
+- [SQL retention](sinks/sql.md#expire-old-recordings) shows how to count rows before deleting a bounded batch.
+- [Observability](observability.md) maps counters and spans to the [Kubernetes and Grafana demo](../deploy/demo/README.md).
+
+## Development
+
+- [Architecture](architecture.md) traces a request through the middleware, storage and replay engine.
+- [Custom sinks](custom-sinks.md) shows how to write a destination and expose it for replay.
+- [Benchmark report](benchmarks.md) measures capture overhead and recovery after a sink stalls.
+- [Contributing](../CONTRIBUTING.md) covers builds and tests. [Release guide](releases.md) covers packaging and version checks.

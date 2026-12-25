@@ -31,7 +31,7 @@ Only `/api/**` is captured. Wait for the background write before listing.
 
 ## Azure Blob Storage
 
-Start [Azurite](../README.md#development) before running the
+Start [Azurite](../CONTRIBUTING.md#run-integration-tests) before running the
 [Azure sample](../samples/Memoa.Sample.Api/Program.cs). It enables both request
 and response bodies. Use only disposable test data.
 

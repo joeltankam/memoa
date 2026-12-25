@@ -1,7 +1,7 @@
 # Azure Blob Storage
 
 Reference `Memoa.Sinks.AzureBlobStorage`. For a local test, start
-[Azurite](../../README.md#development) and use the development connection string.
+[Azurite](../../CONTRIBUTING.md#run-integration-tests) and use the development connection string.
 
 ```csharp
 using Memoa;

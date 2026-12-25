@@ -1,44 +1,80 @@
-# First capture
+# Capture and preview your first request
 
-Use the .NET 10 SDK to build this checkout. Applications can reference the
-libraries from .NET 8 or .NET 10.
+Run the [file sample](../samples/Memoa.Sample.Local/Program.cs), inspect a recording, then check whether it can be replayed.
+You need Git, the .NET 10 SDK and two terminals. No cloud account, database or replay target is required.
 
 ## Run without a storage service
 
-Start the local sample from the repository root.
+If you already have the repository, open its root directory. Otherwise, clone it first.
+
+```bash
+git clone https://github.com/joeltankam/memoa.git
+cd memoa
+```
+
+**Terminal 1** — start the sample. Leave it running until you have sent the requests below.
 
 ```bash
 dotnet run --project samples/Memoa.Sample.Local -- --urls http://127.0.0.1:5080
 ```
 
-In another terminal at the same root, send one request and inspect the recording.
+**Terminal 2** — from the same repository root, send two requests.
 
 ```bash
+curl http://127.0.0.1:5080/health
 curl http://127.0.0.1:5080/hello
+```
+
+Both should return HTTP 200. Only `GET /hello` matches the sample's filter.
+The sample writes inline, so you can inspect the recording as soon as the middleware finishes.
+
+## Inspect the recording
+
+Open the new JSON file under `samples/Memoa.Sample.Local/captures`. The default [file layout](sinks/file.md)
+groups recordings by UTC year, month, day and hour. Check these fields.
+
+| Field | What to look for |
+| --- | --- |
+| `id` | The unique ID also appears in the file name. |
+| `capturedAtUtc` | The capture time distinguishes this request from earlier runs. |
+| `method` and `path` | `GET` and `/hello`. There should be no recording for `/health`. |
+| `body`, `headers` and `queryString` | The sample omits their contents. |
+
+## Preview the request
+
+```bash
 dotnet run -f net10.0 --project src/Memoa.Replay.Cli -- preview file -d samples/Memoa.Sample.Local/captures --take 1
 ```
 
-Look for `[PREVIEW] GET /hello`. The sample writes a JSON file under
-`samples/Memoa.Sample.Local/captures` before returning. It only records
-`GET /hello`. A health check will not generate a recording.
+```text
+[PREVIEW] GET /hello
+Preview complete: 1 total, 1 succeeded, 0 failed
+```
+
+`--take 1` selects the first match in source order. It may select an older file if you ran the sample before.
+Preview validates the recording without sending an HTTP request. Stop the sample with `Ctrl+C`.
+Files remain on disk for later inspection. If nothing matched, see [No recordings](troubleshooting.md#no-recordings).
 
 ## Add Memoa to an application
 
-Reference `Memoa.Core` and one [sink](sinks/README.md). For example, from a
-sibling web project next to a `Memoa` checkout, add the source references.
+Reference `Memoa.Core` and one [sink](sinks/README.md). To try the current source with a sibling ASP.NET Core project,
+run these commands in the application directory, adjusting the checkout path as needed.
 
 ```bash
-dotnet add reference ../Memoa/src/Memoa.Core/Memoa.Core.csproj
-dotnet add reference ../Memoa/src/Memoa.Sinks.File/Memoa.Sinks.File.csproj
+dotnet add reference ../memoa/src/Memoa.Core/Memoa.Core.csproj
+dotnet add reference ../memoa/src/Memoa.Sinks.File/Memoa.Sinks.File.csproj
 ```
 
-Copy the [minimal application](../README.md#add-capture-to-your-app) into
-`Program.cs`. Register services before building the app. Place `UseMemoa()`
-before your endpoints, after routing when you need route values. The default
-background pipeline can finish writing after the HTTP response.
+Use the [minimal application](../README.md#add-capture-to-your-app) as `Program.cs`.
+Register services before `Build()` and place `UseMemoa()` before the endpoints you want to record.
+Place it after routing when you need route values.
+
+The application example enables response metadata for [status comparison](replay-cli.md#compare-deployments).
+The local sample uses request metadata only. The application example also uses the default
+[background pipeline](pipeline.md), so a recording can appear after the HTTP response.
 
 ## Next steps
 
-- [Choose routes and methods](filtering.md) and [review sensitive fields](configuration.md).
-- [Tune the background queue](pipeline.md) and [configure retention](operations.md).
-- [Preview more recordings](replay-cli.md) or [host a replay API](replay-api.md).
+- [Restrict capture to selected routes](filtering.md) and [review sensitive fields](configuration.md).
+- [Choose storage](sinks/README.md) and [plan retention](operations.md#set-a-retention-policy).
+- [Run a replay](replay-cli.md) or [host a private replay API](replay-api.md).

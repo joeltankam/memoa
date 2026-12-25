@@ -1,0 +1,61 @@
+# Contributing to Memoa
+
+[Documentation](docs/README.md) · [Architecture](docs/architecture.md) · [CI workflow](.github/workflows/ci.yml) · [Release guide](docs/releases.md)
+
+Build from the repository root with the .NET 10 SDK. Install the ASP.NET Core 8 and 10 runtimes to test both supported targets.
+Samples and benchmarks run on .NET 10.
+
+## Build and test
+
+```bash
+dotnet --list-runtimes
+dotnet build -c Release
+dotnet test -c Release --no-build --filter "TestCategory!=Azurite"
+```
+
+Unset `MEMOA_POSTGRES` and `MEMOA_REDIS` to skip those integrations.
+For a focused run, choose the project and framework you changed.
+
+```bash
+dotnet test src/Memoa.Core.Tests -f net8.0
+dotnet test src/Memoa.Core.Tests -f net10.0
+```
+
+## Run integration tests
+
+Use **disposable instances only**. Tests write and delete records.
+The [workflow](.github/workflows/ci.yml) provisions all three services in CI.
+
+| Service | Local setup |
+| --- | --- |
+| Azure Blob | Start Azurite on port 10000 with the command below. |
+| PostgreSQL | Set `MEMOA_POSTGRES` to a connection string for an isolated test database. |
+| Redis | Set `MEMOA_REDIS` to the test server's connection string. |
+
+```bash
+docker run --rm -p 127.0.0.1:10000:10000 mcr.microsoft.com/azure-storage/azurite
+```
+
+Leave Azurite running. In a separate terminal with the test connection strings configured, run the full suite.
+
+```bash
+dotnet test -c Release --no-build
+```
+
+## Find the code
+
+| Change | Entry point |
+| --- | --- |
+| Capture, filters and delivery | [Memoa.Core](src/Memoa.Core) |
+| Storage and retrieval | [Sink guides](docs/sinks/README.md) and [shared implementations](src/Shared) |
+| Selection, timing and HTTP requests | [Replay engine](src/Memoa.Replay.Core) |
+| Command parsing and job management | [CLI](src/Memoa.Replay.Cli) · [Replay API](src/Memoa.Replay.Api) |
+| Examples and benchmarks | [Samples](samples) · [Capture benchmark](docs/benchmarks.md) |
+
+## Check a change
+
+- Add a regression test for behavior changes. Keep both supported frameworks passing.
+- Update the relevant [guide](docs/README.md) alongside option, command or API changes. Use synthetic data in examples.
+- Check the [first capture](docs/getting-started.md) when changing the middleware, file sink or CLI.
+- For capture performance changes, compare [benchmark runs](docs/benchmarks.md) on the same host.
+- Record user-facing changes and migration steps in the [changelog](CHANGELOG.md).
