@@ -106,8 +106,9 @@ The default query exclusions are `access_token`, `refresh_token`, `id_token`, `t
 The binary patterns are `application/octet-stream`, `image/*`, `video/*`, `audio/*` and `application/pdf`.
 Request body capture requires a positive `Content-Length`. Chunked requests
 without a declared length still produce metadata. Limits truncate recorded
-data. They do not limit the application's HTTP payload. Binary encoding does
-not conceal content.
+data. They do not limit the application's HTTP payload. Even when `Truncated`
+is true, `RecordedBody.Length` reports the declared request length or the total
+bytes written to the response. Binary encoding does not conceal content.
 
 A nonempty method or path include list in configuration replaces the built-in
 allow list. Configured exclusions extend the default lists. In code, use

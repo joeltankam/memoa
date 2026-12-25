@@ -8,6 +8,7 @@ if you use an earlier build.
 
 ### Capture and storage
 
+- Truncated responses now report the full byte count in `RecordedBody.Length`.
 - Added [SQLite and PostgreSQL](docs/sinks/sql.md) with one recording per ID,
   indexed capture times and preview-first retention batches.
 - Added bounded queue waits, drop accounting and opt-in per-sink retries.

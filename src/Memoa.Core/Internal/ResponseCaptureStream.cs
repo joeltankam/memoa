@@ -9,16 +9,18 @@ internal sealed class ResponseCaptureStream : Stream
     private readonly Stream _innerStream;
     private readonly MemoryStream _buffer;
     private readonly int _maxSize;
-    private bool _truncated;
 
     public ResponseCaptureStream(Stream innerStream, int maxSize)
     {
         _innerStream = innerStream;
         _buffer = new MemoryStream();
-        _maxSize = maxSize;
+        _maxSize = Math.Max(0, maxSize);
     }
 
-    public bool Truncated => _truncated;
+    // The underlying HTTP stream may not support Length.
+    public long TotalBytesWritten { get; private set; }
+
+    public bool Truncated => TotalBytesWritten > _buffer.Length;
 
     /// <summary>A view of the captured prefix. Consume it before disposing this wrapper.</summary>
     public ReadOnlySpan<byte> CapturedBytes
@@ -94,25 +96,11 @@ internal sealed class ResponseCaptureStream : Stream
 
     private void CaptureBytes(ReadOnlySpan<byte> data)
     {
-        if (data.IsEmpty)
-        {
-            return;
-        }
-
-        if (_buffer.Length >= _maxSize)
-        {
-            _truncated = true;
-            return;
-        }
-
+        TotalBytesWritten += data.Length;
         var remaining = _maxSize - (int)_buffer.Length;
-        var toWrite = Math.Min(data.Length, remaining);
-
-        _buffer.Write(data[..toWrite]);
-
-        if (toWrite < data.Length)
+        if (remaining > 0)
         {
-            _truncated = true;
+            _buffer.Write(data[..Math.Min(data.Length, remaining)]);
         }
     }
 

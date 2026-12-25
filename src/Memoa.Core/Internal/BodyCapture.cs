@@ -43,8 +43,8 @@ internal static class BodyCapture
 
     public static RecordedBody ReadResponse(ResponseCaptureStream stream, string? contentType, MemoaCaptureOptions options)
     {
-        var bytes = stream.CapturedBytes;
-        return BuildBody(bytes, bytes.Length, stream.Truncated, contentType, options, options.MaxResponseBodySizeBytes);
+        return BuildBody(stream.CapturedBytes, stream.TotalBytesWritten, stream.Truncated,
+            contentType, options, options.MaxResponseBodySizeBytes);
     }
 
     private static RecordedBody BuildBody(ReadOnlySpan<byte> data, long length, bool truncated,

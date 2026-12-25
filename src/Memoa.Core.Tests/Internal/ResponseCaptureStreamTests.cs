@@ -107,6 +107,26 @@ internal class ResponseCaptureStreamTests
         sut.Truncated.Should().BeTrue();
     }
 
+    [TestCase(0, "")]
+    [TestCase(2, "ab")]
+    [TestCase(3, "abc")]
+    [TestCase(6, "abcdef")]
+    public async Task ReadResponse_ReportsFullByteCountAcrossWrites(int limit, string prefix)
+    {
+        var options = new MemoaCaptureOptions { MaxResponseBodySizeBytes = limit };
+        using var stream = new ResponseCaptureStream(Stream.Null, limit);
+
+        stream.Write("ab"u8);
+        await stream.WriteAsync("cd"u8.ToArray());
+        stream.Write("ef"u8);
+
+        var body = BodyCapture.ReadResponse(stream, "text/plain", options);
+
+        body.Length.Should().Be(6);
+        body.Text.Should().Be(prefix);
+        body.Truncated.Should().Be(limit < 6);
+    }
+
     [Test]
     public void Write_ShouldCaptureAndForward()
     {
