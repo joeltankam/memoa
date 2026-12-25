@@ -1,13 +1,17 @@
 # Replay CLI
 
-Start with `preview`. It reads recordings without connecting to a replay
-target. Only `run` sends HTTP requests. Both commands use the same query filters.
+[Documentation](README.md) / [Replay and operations](README.md#replay-and-operations)
 
-```bash
-memoa-replay sources
-memoa-replay preview file --directory ./captures --take 10
-memoa-replay run file --directory ./captures --target https://staging.example.com --methods GET --take 10
-```
+Choose a verb, then a source. Start with a bounded preview and check the selection before sending requests.
+
+| Command | Effect |
+| --- | --- |
+| `memoa-replay sources` | List supported storage backends. |
+| `memoa-replay preview file -d ./captures --take 10` | Read and validate up to ten matches locally. |
+| `memoa-replay run file -d ./captures --target https://staging.example.com --methods GET --take 10` | Send matching requests to the test origin. |
+| `memoa-replay prune sqlite --database ./traffic.db --before 2025-01-01T00:00:00Z` | Count one expired batch. Deletion requires `--apply`. |
+
+[Sources](#choose-a-source) · [Filters](#select-recordings) · [Live replay](#send-to-an-isolated-environment) · [Retention](#manage-sql-retention)
 
 ## Run from source
 
@@ -23,9 +27,9 @@ dotnet run -f net8.0 --project src/Memoa.Replay.Cli -- preview sqlite --help
 
 ## Choose a source
 
-| Command | Required settings | Optional settings |
+| Command | Required settings | Options and notes |
 | --- | --- | --- |
-| `preview file` | `--directory` or `-d` | Existing directory, searched recursively |
+| `preview file` | `--directory` or `-d` | No additional flags. Searches recursively. |
 | `preview sqlite` | `--database` | Opens an existing file in read-only mode |
 | `preview postgres` | `--connection-string`, `-c` or `MEMOA_POSTGRES` | Use a read-only database role |
 | `preview azure` | `--connection-string` or `-c` | `--container`, `--prefix` |
@@ -45,6 +49,7 @@ Replace `preview` with `run` and add `--target` to send requests.
 | `--deduplicate` | Keep the first occurrence of each request ID within the selection. |
 | `--compare-status` | Require a recorded response. For live replay, fail on any difference from its HTTP status code. |
 
+The reader limits matches before deduplication. Repeated IDs can leave you with fewer than `--take` recordings.
 The engine buffers the selection and sorts by capture time, preserving source
 order for equal timestamps. With multiple workers, requests can finish out of
 order. Use `--take` to limit memory. Deduplication resets between invocations.
@@ -98,8 +103,17 @@ response bodies and elapsed time.
 
 ## Interpret results
 
+A successful preview for one selected recording prints two lines.
+
+```text
+[PREVIEW] GET /hello
+Preview complete: 1 total, 1 succeeded, 0 failed
+```
+
+A zero total means nothing matched. Check the [directory and filters](troubleshooting.md#no-recordings) before a live run.
+
 Preview validates each request without authenticating or contacting a target.
-It omits query strings. Both commands reject invalid destinations and truncated or
+It omits query strings. Both commands reject invalid recorded paths and truncated or
 [redacted](configuration.md#redact-json-fields) request bodies. An intentionally omitted body is still replayed as empty.
 
 By default, any received HTTP status counts as a completed exchange. Validation
@@ -107,6 +121,8 @@ errors, transport errors and requested comparisons that fail yield a nonzero
 exit code. Results and summaries go to standard output. Validation errors and
 per-record failures go to standard error. For storage failures, Memoa reports
 the exception type and omits the SDK message, which can include credentials.
+
+The exit code is `0` for success, `1` for a handled failure and `130` when an active command observes cancellation.
 
 ## Manage SQL retention
 

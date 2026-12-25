@@ -1,5 +1,7 @@
 # Implement a custom sink
 
+[Documentation](README.md) / [Development](README.md#development)
+
 A sink receives each captured `RecordedRequest` asynchronously. For example,
 to log server errors without storing request contents, enable response
 metadata and register the sink as a singleton.
@@ -28,7 +30,9 @@ public sealed class ServerErrorSink(ILogger<ServerErrorSink> logger) : IRequestS
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (request.Response?.StatusCode is >= 500 and < 600)
+        {
             logger.LogWarning("Server error on request {RequestId}", request.Id);
+        }
 
         return ValueTask.CompletedTask;
     }

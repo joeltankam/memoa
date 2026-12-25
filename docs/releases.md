@@ -1,5 +1,7 @@
 # Build and verify packages
 
+[Documentation](README.md) / [Development](README.md#development)
+
 ## Development builds
 
 A push to `master` runs the [CI workflow](../.github/workflows/ci.yml).

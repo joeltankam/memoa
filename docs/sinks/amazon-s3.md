@@ -1,5 +1,7 @@
 # Amazon S3
 
+[Documentation](../README.md) / [Compare sinks](README.md)
+
 Reference `Memoa.Sinks.AmazonS3`. Configure AWS credentials independently
 of the capture settings. Register `IAmazonS3` before calling `AmazonS3` to share a
 client. Otherwise each registration creates a client for its own endpoint.
@@ -31,4 +33,4 @@ Reads list keys under the configured prefix and filter by capture time after
 decoding, including ranges spanning multiple days. Listing and downloading
 large buckets can be costly. Restrict access to the intended recordings.
 
-[Compare sinks](README.md) · [Replay options](../replay-cli.md)
+[Replay options](../replay-cli.md)

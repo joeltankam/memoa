@@ -1,5 +1,9 @@
 # Operate Memoa
 
+[Documentation](README.md) / [Replay and operations](README.md#replay-and-operations)
+
+[Before capture](#before-recording-traffic) · [Retention](#set-a-retention-policy) · [Recovery](#diagnose-slow-or-failed-writes) · [Safe replay](#replay-safely)
+
 ## Before recording traffic
 
 1. Choose a narrow path and method allow list. Start with metadata only.

@@ -1,69 +1,64 @@
-# Observability
+# Monitor capture and delivery
 
-Memoa integrates with the .NET OpenTelemetry ecosystem using `System.Diagnostics` primitives.
-Memoa emits telemetry through the runtime. Add the OpenTelemetry hosting package and your chosen exporters to collect it.
+[Documentation](README.md) / [Replay and operations](README.md#replay-and-operations)
 
-## ActivitySource (Distributed Tracing)
+The [Memoa meter and activity source](../src/Memoa.Core/Internal/MemoaDiagnostics.cs) are both named `Memoa`.
+Start with queue depth, drops and write failures. Inspect sink latency and retry counts to explain changes.
 
-**Source name:** `"Memoa"`
+## Connect OpenTelemetry
 
-### Activities
-
-| Activity | Description | Tags |
-|----------|-------------|------|
-| `memoa.capture` | Spans the full request capture lifecycle | `http.method`, `http.path`, `memoa.correlation_id`, `memoa.request.id` |
-| `memoa.sink.write` | Spans a single sink write operation | `memoa.sink.type`, `memoa.request.id` |
-
-### Subscribing to Traces
+Reference `OpenTelemetry.Extensions.Hosting` and the exporter package for your telemetry backend.
+Subscribe to the meter and activity source before building the app. Add your exporter to each signal you want to send.
 
 ```csharp
+using OpenTelemetry.Metrics;
+using OpenTelemetry.Trace;
+
 builder.Services.AddOpenTelemetry()
-    .WithTracing(tracing =>
-    {
-        tracing.AddSource("Memoa");
-    });
+    .WithMetrics(metrics => metrics.AddMeter("Memoa"))
+    .WithTracing(tracing => tracing.AddSource("Memoa"));
 ```
 
-## Meter (Metrics)
+The [local sample](../samples/Memoa.Sample.Local/Program.cs) includes a Prometheus exporter.
+Start it with background delivery and visit `http://127.0.0.1:5080/hello` before inspecting `/metrics`.
 
-**Meter name:** `"Memoa"`
-
-### Instruments
-
-| Metric | Type | Unit | Description |
-|--------|------|------|-------------|
-| `memoa.requests.captured` | Counter | — | Total requests captured by the middleware |
-| `memoa.requests.skipped` | Counter | — | Requests skipped by filters |
-| `memoa.requests.dropped` | Counter | — | Captures discarded by `memoa.drop.reason` (`full`, `timeout`, `closed`) |
-| `memoa.requests.written` | Counter | — | Requests successfully written to sinks |
-| `memoa.requests.failed` | Counter | — | Requests that failed to write to sinks |
-| `memoa.sink.retries` | Counter | — | Additional background attempts by `memoa.sink.type` |
-| `memoa.sink.write.duration` | Histogram | ms | Successful sink write duration including retry waits |
-| `memoa.channel.queue_size` | UpDownCounter | — | Current background channel depth |
-
-### Subscribing to Metrics
-
-```csharp
-builder.Services.AddOpenTelemetry()
-    .WithMetrics(metrics =>
-    {
-        metrics.AddMeter("Memoa");
-    });
+```bash
+dotnet run --project samples/Memoa.Sample.Local -- --urls http://127.0.0.1:5080 --Demo:Metrics=true --Demo:Background=true
 ```
 
-## Diagnostics Logging
+## Read the metrics
 
-Memoa uses `Microsoft.Extensions.Logging` with structured log messages:
+One captured request can generate several sink writes. With two healthy sinks, 100 captures can produce 200 successful writes.
+A failed attempt that later succeeds contributes one retry and one success. Only a final failure increments the failure counter.
 
-| Level | Category | Example |
-|-------|----------|---------|
-| Debug | `Memoa.*Sink` | "Wrote captured request {RequestId} to {Target}" |
-| Debug | `Memoa.Internal.BackgroundRequestPipeline` | "Dropped captured request {RequestId} ({Reason})" |
-| Warning | `Memoa.*Sink` | "Failed to deserialize file {FilePath}, skipping" |
-| Information | `Memoa.Internal.BackgroundRequestPipeline` | "Starting {WorkerCount} Memoa background pipeline worker(s)" |
-| Error | `Memoa.Internal.BackgroundRequestPipeline` | "Failed to write request {RequestId} to sink {SinkType}" |
+| Instrument | Type | Meaning |
+| --- | --- | --- |
+| `memoa.requests.captured` | Counter | Recordings assembled before delivery |
+| `memoa.requests.skipped` | Counter | Requests excluded by filters or sampling while capture is enabled |
+| `memoa.requests.dropped` | Counter | Discarded recordings by `memoa.drop.reason` (`full`, `timeout` or `closed`) |
+| `memoa.channel.queue_size` | UpDownCounter | Background queue depth, excluding active writes |
+| `memoa.requests.written` | Counter | Successful sink writes |
+| `memoa.requests.failed` | Counter | Final failed sink writes |
+| `memoa.sink.retries` | Counter | Additional background attempts by `memoa.sink.type` |
+| `memoa.sink.write.duration` | Histogram (ms) | Successful sink latency including backoff, by `memoa.sink.type` |
 
-### Configuring Log Levels
+A low latency percentile can coexist with a failing sink because the histogram only includes successful writes.
+Check the failure counter alongside p99. For sustained drops, follow the [recovery checklist](operations.md#diagnose-slow-or-failed-writes).
+
+## Trace a recording
+
+| Activity | Scope | Tags |
+| --- | --- | --- |
+| `memoa.capture` | Capture, downstream handling and submission | `http.method`, `http.path`, `memoa.correlation_id` when present, `memoa.request.id` |
+| `memoa.sink.write` | One sink's attempts including retries | `memoa.sink.type`, `memoa.request.id` |
+
+Match spans by `memoa.request.id`. Background delivery can finish after the capture span ends.
+Review access to traces because paths and correlation IDs can contain personal data.
+
+## Diagnostics logging
+
+Use `Microsoft.Extensions.Logging` to change verbosity for Memoa independently of the rest of the app.
+This `appsettings.json` snippet keeps warnings and errors from the pipeline while suppressing worker startup messages.
 
 ```json
 {
@@ -76,14 +71,8 @@ Memoa uses `Microsoft.Extensions.Logging` with structured log messages:
 }
 ```
 
-## Health Monitoring Dashboard
-
-Key metrics for monitoring Memoa health:
-
-1. **`memoa.requests.dropped` rate** — If non-zero, increase `ChannelCapacity` or `WorkerCount`
-2. **`memoa.requests.failed` rate** — Indicates sink connectivity issues
-3. **`memoa.sink.write.duration` p99** — Monitor for slow sinks affecting throughput
-4. **`memoa.channel.queue_size`** — Sustained high values indicate workers can't keep up
+For a short investigation, set `Memoa.Internal` to `Debug`. Inspect drop reasons and sink errors by request ID.
+Restore normal logging afterwards and review retention for the diagnostic output.
 
 ## Grafana dashboard
 
@@ -104,13 +93,3 @@ histogram_quantile(0.99, sum by (le) (rate(memoa_sink_write_duration_millisecond
 # Queued captures across workers
 sum(memoa_channel_queue_size)
 ```
-
-## Exporter Compatibility
-
-Memoa's instrumentation is compatible with any OpenTelemetry exporter:
-
-- OTLP (Jaeger, Tempo, etc.)
-- Prometheus
-- Azure Monitor / Application Insights
-- AWS X-Ray
-- Datadog

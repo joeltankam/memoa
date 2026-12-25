@@ -1,5 +1,7 @@
 # Troubleshooting
 
+[Documentation](README.md) / [Replay and operations](README.md#replay-and-operations)
+
 Find the first point where the expected result disappears. Start with a synthetic request you can identify by path and time.
 Keep credentials, personal data and full recording contents out of logs and issue reports.
 
@@ -40,7 +42,7 @@ The local sample uses `samples/Memoa.Sample.Local/captures` when started from it
 
 ## Drops and duplicates
 
-Use the [drop reason](observability.md) to separate a full queue from an enqueue timeout or shutdown.
+Use the [drop reason](observability.md#read-the-metrics) to separate a full queue from an enqueue timeout or shutdown.
 Check sink write latency and retries before increasing workers. The [recovery checklist](operations.md#diagnose-slow-or-failed-writes)
 explains how to verify that storage has caught up.
 

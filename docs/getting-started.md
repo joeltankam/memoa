@@ -1,5 +1,7 @@
 # Capture and preview your first request
 
+[Documentation](README.md) / [Samples](samples.md)
+
 Run the [file sample](../samples/Memoa.Sample.Local/Program.cs), inspect a recording, then check whether it can be replayed.
 You need Git, the .NET 10 SDK and two terminals. No cloud account, database or replay target is required.
 

@@ -1,6 +1,9 @@
 # Filter recordings
 
-Start with only the traffic needed to reproduce an issue.
+[Documentation](README.md) / [Capture and storage](README.md#capture-and-storage)
+
+Choose routes and methods before sampling. The following example records roughly one in ten matching `GET` requests.
+It skips private routes entirely and omits bodies on payment routes.
 
 ```csharp
 builder.Services.AddMemoa(options =>

@@ -1,5 +1,7 @@
 # Choose a sink
 
+[Documentation](../README.md) / [Capture and storage](../README.md#capture-and-storage)
+
 Every storage sink implements `IRequestSink` for capture and `IRequestSource` for replay.
 Serilog emits structured events for logging only.
 
@@ -12,6 +14,19 @@ Serilog emits structured events for logging only.
 | [Amazon S3](amazon-s3.md) | S3 and compatible services | `s3` | Bucket lifecycle policy |
 | [Redis Streams](redis.md) | A rolling window of recent traffic | `redis` | Approximate stream length |
 | [Serilog](#serilog) | Correlating requests with application logs | — | Logging provider policy |
+
+## Choose by replay behavior
+
+| Need | Choose | Trade-off |
+| --- | --- | --- |
+| Keep one row per ID in capture order | [SQLite or PostgreSQL](sql.md) | Requires a table and index. The first stored payload wins. |
+| Inspect individual recordings | [Files](file.md) | Directory traversal follows filesystem order. |
+| Retain a large archive by prefix | [S3](amazon-s3.md) or [Azure Blob](azure-blob-storage.md) | Queries can list and decode many objects. |
+| Keep a rolling stream | [Redis](redis.md) | Writes can repeat IDs and trimming is approximate. |
+| Correlate requests with application logs | [Serilog](#serilog) | Log events cannot be used as a replay source. |
+
+The reader applies `--take` before the replay engine sorts the selection.
+For a reproducible time window, use [inclusive time filters](../replay-cli.md#select-recordings) and a bounded count.
 
 ## Write to several destinations
 

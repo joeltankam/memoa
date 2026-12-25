@@ -1,5 +1,7 @@
 # Redis Streams
 
+[Documentation](../README.md) / [Compare sinks](README.md)
+
 Reference `Memoa.Sinks.Redis`. Use Redis 6.2 or newer for paged reads.
 
 ```csharp
@@ -29,4 +31,4 @@ The reader fetches 128 entries per page in stream order. Filters compare capture
 timestamps in the payload because queued requests can be persisted later.
 Retries can append the same ID twice. Use `--deduplicate` when appropriate.
 
-[Compare sinks](README.md) · [Delivery guarantees](../pipeline.md)
+[Delivery guarantees](../pipeline.md)

@@ -1,98 +1,67 @@
-# Pipeline
+# Delivery pipeline
 
-The pipeline controls how captured requests are delivered from the middleware to the registered sinks.
-Memoa offers two pipeline modes to balance latency impact and delivery guarantees.
+[Documentation](README.md) / [Capture and storage](README.md#capture-and-storage)
 
-## Pipeline Modes
+Choose how long a request can wait for storage and what happens if a destination slows down.
+Both modes deliver to sinks in registration order. A successful write to one destination can coexist with a failure at another.
 
-### Background (default)
+## Pipeline modes
 
-Captured requests are written to a bounded `Channel<T>` and processed by background workers.
-This minimizes the impact on HTTP request latency.
+| Decision | Background (default) | Inline |
+| --- | --- | --- |
+| When does the middleware return? | After submitting the recording to a bounded queue | After awaiting sink writes |
+| What if storage is slow? | The queue can fill up | Each capture can take longer |
+| Can Memoa retry? | Optional per sink | One attempt per sink |
+| When to choose it | Bursts with a defined overload policy | Small local workflows and debugging |
+
+The client may receive response bytes before either path finishes. Delivery is best effort.
+A process crash can lose queued recordings. Neither mode provides transactional delivery across sinks.
+
+### Background
+
+The default queue has 1,024 slots and one worker. This example lets the middleware wait up to 50 ms for a free slot.
 
 ```csharp
 builder.Services.AddMemoa(options =>
 {
     options.Pipeline.Mode = PipelineMode.Background;
-    options.Pipeline.ChannelCapacity = 2048;
-    options.Pipeline.WorkerCount = 2;
+    options.Pipeline.FullMode = ChannelFullMode.Wait;
+    options.Pipeline.EnqueueTimeout = TimeSpan.FromMilliseconds(50);
 });
 ```
-
-**Characteristics:**
-
-- Enqueueing decouples request latency from storage while the queue has space
-- Requests may be dropped if the channel fills up (configurable)
-- Delivery is best-effort during application shutdown (drains within `ShutdownTimeout`)
-- Ordering is preserved per-worker
 
 ### Inline
 
-The middleware awaits writes to all sinks before returning. The client may already have received response bytes.
-
 ```csharp
-builder.Services.AddMemoa(options =>
-{
-    options.Pipeline.Mode = PipelineMode.Inline;
-});
+builder.Services.AddMemoa(options => options.Pipeline.Mode = PipelineMode.Inline);
 ```
 
-**Characteristics:**
+A timeout local to one sink lets later sinks proceed. Cancelling the HTTP request stops further delivery.
+The [file sample](../samples/Memoa.Sample.Local/Program.cs) uses inline delivery by default.
 
-- Each sink is attempted before the middleware returns. Failed writes are logged and counted
-- A timeout local to one sink lets later sinks proceed. Cancelling the HTTP request stops further delivery
-- Adds latency to every captured request (depends on sink performance)
-- Simpler model — no background workers
-- Suitable when the caller can afford to wait for each sink
+## Channel full behavior
 
-## Channel Full Behavior
+| `FullMode` | When the queue is full | Drop reason |
+| --- | --- | --- |
+| `DropWrite` (default) | Discard the incoming recording. | `full` |
+| `DropOldest` | Discard the oldest queued recording to admit the new one. | `full` |
+| `Wait` | Wait for space until cancellation, shutdown or the optional deadline. | `timeout` if the deadline expires |
 
-When the background channel is full, the `FullMode` setting determines what happens:
+`EnqueueTimeout` applies only to `Wait`. A value of zero drops immediately on saturation.
+The default (`null`) leaves the wait unbounded by Memoa. A timeout discards the recording.
+Caller cancellation propagates. Submitting after the queue closes can produce a `closed` drop.
 
-| Mode | Behavior |
-|------|----------|
-| `DropWrite` (default) | The new request is discarded; a metric is emitted |
-| `DropOldest` | The oldest request in the channel is discarded to make room |
-| `Wait` | Wait asynchronously for space, subject to cancellation and optional `EnqueueTimeout` |
+## Worker count
 
-```json
-{
-  "Memoa": {
-    "Pipeline": {
-      "FullMode": "DropWrite",
-      "ChannelCapacity": 4096
-    }
-  }
-}
-```
-
-In `Wait` mode, set `options.Pipeline.EnqueueTimeout = TimeSpan.FromMilliseconds(50)`
-to bound the extra wait when the queue is full. Zero drops immediately on saturation.
-The default (`null`) waits until space opens, shutdown begins or the caller cancels.
-A timeout discards only the capture. Caller cancellation still propagates.
-
-The queue bounds the number of records, not bytes or pending writers. Budget for
-request and response body limits, worker concurrency and producers waiting for space.
-All modes are best effort. A process crash can lose queued records.
-
-## Worker Count
-
-Multiple background workers can process the channel concurrently for higher throughput:
-
-```csharp
-options.Pipeline.WorkerCount = 4;
-```
-
-Each worker independently reads from the channel and writes to all registered sinks.
-Ordering across workers is not guaranteed when `WorkerCount > 1`.
+Each worker reads one recording at a time and calls its sinks in sequence.
+With `WorkerCount` greater than one, writes to the same sink can overlap and complete out of order.
+Increase concurrency only when the destination has capacity and the sink is thread-safe.
 
 ## Background retries and duplicate writes
 
-Each worker tries each sink once by default. To retry a transient failure, set
-`MaxSinkRetries` (1–10). Only the failing sink receives another attempt, with
-the same `RecordedRequest.Id`. The built-in policy retries I/O exceptions,
-HTTP transport errors without a status code, and timeouts. Override the policy
-in code when different sinks have different delivery requirements.
+Each worker makes one attempt per sink by default. Set `MaxSinkRetries` between 1 and 10 to retry the failing sink
+with the same `RecordedRequest.Id`. Earlier successful sinks are skipped on that retry.
+The default policy retries I/O exceptions, HTTP transport errors without a status code and timeouts.
 
 ```csharp
 options.Pipeline.MaxSinkRetries = 3;
@@ -100,52 +69,28 @@ options.Pipeline.ShouldRetry = (sink, error) =>
     sink is Memoa.Sinks.File.FileSink && error is IOException;
 ```
 
-Workers wait 50–100 ms before the first retry. The range doubles up to
-2.5–5 seconds, with a randomized delay per attempt. Shutdown cancellation
-interrupts backoff. While waiting, that worker cannot serve other requests
-or later sinks. Monitor queue depth and drops when enabling retries.
+The example replaces the default classifier and allows up to four attempts for matching file errors.
+Workers wait 50–100 ms before the first retry. The range doubles up to 2.5–5 seconds, with a randomized delay per attempt.
+During backoff, the worker cannot process other recordings or reach later sinks.
 
-A write may succeed before the sink reports a timeout. Use the record ID as a
-unique key or deduplicate in the consumer. Append-only destinations such as
-Redis Streams can receive duplicates. The queue is in memory and has no crash
-recovery. The written and failed counters describe final per-sink outcomes.
-The retry counter counts additional attempts separately.
+A sink can commit a write before reporting a timeout. [SQL sinks](sinks/sql.md) use the recording ID as a unique key.
+[Redis Streams](sinks/redis.md) can contain repeated IDs. Use `--deduplicate` for a single replay selection
+and target-side idempotency for operations that change state.
 
-## Shutdown Behavior
+## Shutdown behavior
 
-On application shutdown:
+1. Memoa closes the queue to new submissions.
+2. Workers drain queued recordings until they finish, the host cancels or `ShutdownTimeout` expires (default 30 seconds).
+3. Memoa signals cancellation to the workers. Cancellation interrupts retry delays. A sink must observe the token to stop promptly.
 
-1. The channel writer is completed (no new requests accepted)
-2. Workers continue draining remaining items
-3. If not drained within `ShutdownTimeout`, processing stops
-4. The `CancellationToken` is signaled for graceful worker termination
+## Tuning recommendations
 
-```json
-{
-  "Memoa": {
-    "Pipeline": {
-      "ShutdownTimeout": "00:01:00"
-    }
-  }
-}
-```
-
-## Tuning Recommendations
-
-| Scenario | Recommended Settings |
-|----------|---------------------|
-| Low-traffic API | `Background`, capacity 256, 1 worker |
-| High-traffic API | `Background`, capacity 4096, 2-4 workers |
-| Prefer backpressure to loss | `Inline` or `Background` with `FullMode: Wait` |
-| Development/debugging | `Inline` (simplest) |
+- **Depth grows during a burst.** Estimate slots from the excess arrival rate and burst duration.
+  At 200 arrivals and 150 completed recordings per second, ten seconds of excess traffic need about 500 free slots.
+- **Depth grows continuously.** A larger queue only postpones saturation. Reduce sampling or increase sustainable write throughput.
+- **Memory grows under load.** Capacity limits queued record count. Budget separately for body sizes, active workers and waiting producers.
 
 ## Metrics
 
-The pipeline emits OpenTelemetry metrics to help you tune:
-
-- `memoa.channel.queue_size` — Current channel depth
-- `memoa.requests.dropped` — Losses by `memoa.drop.reason` (`full`, `timeout`, `closed`)
-- `memoa.requests.captured` — Total captured requests
-- `memoa.sink.write.duration` — Histogram of sink write times
-
-See [Observability](observability.md) for details.
+Compare `memoa.channel.queue_size`, `memoa.requests.dropped` and `memoa.sink.write.duration`.
+The [metrics guide](observability.md) explains per-sink counts. The [stalled sink experiment](benchmarks.md) demonstrates overload and recovery.

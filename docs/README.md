@@ -9,7 +9,7 @@ The guides describe `master`. Libraries and the replay CLI support .NET 8 and .N
 
 | I want to… | Follow these guides |
 | --- | --- |
-| Reproduce a bug | [Capture one route](filtering.md) → [Preview the selection](replay-cli.md#select-recordings) → [Replay safely](operations.md#replay-safely) |
+| Reproduce a bug | [Capture one route](filtering.md) → [Preview](replay-cli.md#select-recordings) → [Replay safely](operations.md#replay-safely) |
 | Check a new deployment | [Record response status](configuration.md) → [Compare deployments](replay-cli.md#compare-deployments) |
 | Automate a replay | [Host the API](replay-api.md) → [Limit concurrent jobs](replay-api.md#bound-memory-and-concurrency) |
 | Investigate missing data | [Find the symptom](troubleshooting.md) → [Read the metrics](observability.md) → [Tune delivery](pipeline.md) |
@@ -38,6 +38,6 @@ The guides describe `master`. Libraries and the replay CLI support .NET 8 and .N
 ## Development
 
 - [Architecture](architecture.md) traces a request through the middleware, storage and replay engine.
-- [Custom sinks](custom-sinks.md) shows how to write a destination and expose it for replay.
+- [Custom sink guide](custom-sinks.md) shows how to write a destination and expose it for replay.
 - [Benchmark report](benchmarks.md) measures capture overhead and recovery after a sink stalls.
 - [Contributing](../CONTRIBUTING.md) covers builds and tests. [Release guide](releases.md) covers packaging and version checks.

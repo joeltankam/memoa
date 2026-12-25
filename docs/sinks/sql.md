@@ -1,5 +1,7 @@
 # SQLite and PostgreSQL
 
+[Documentation](../README.md) / [Compare sinks](README.md)
+
 Both sinks write a JSON payload per recording. A unique request ID makes
 repeating the same write safe. The first stored payload wins.
 

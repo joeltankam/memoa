@@ -1,5 +1,7 @@
 # Architecture
 
+[Documentation](README.md) / [Development](README.md#development)
+
 Memoa separates request capture, persistence and playback. Applications can
 use the middleware without loading a replay host or any unrelated storage SDK.
 

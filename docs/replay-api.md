@@ -1,8 +1,16 @@
 # Replay API
 
+[Documentation](README.md) / [Replay and operations](README.md#replay-and-operations)
+
 Host the replay API on a private management endpoint. Anyone who can list
 recordings can read their captured contents. Anyone who can run a job can
 repeat state-changing requests.
+
+[Register](#register-the-service) · [Preview](#list-recordings-and-preview-a-job) · [Poll or cancel](#poll-or-cancel-a-job) · [Live replay](#run-a-live-job)
+
+> [!WARNING]
+> With a target configured, omitting `dryRun` starts a live replay. Use `"dryRun": true` for a preview.
+> Keep the target unset when the API should only inspect recordings.
 
 ## Register the service
 
@@ -17,7 +25,9 @@ using Memoa.Sinks.File;
 var builder = WebApplication.CreateBuilder(args);
 var key = builder.Configuration["ReplayKey"];
 if (string.IsNullOrWhiteSpace(key))
+{
     throw new InvalidOperationException("Set ReplayKey.");
+}
 
 builder.Services.AddMemoa(options =>
 {
@@ -75,6 +85,41 @@ curl -i -H "X-Api-Key: $ReplayKey" -H 'Content-Type: application/json' \
 Time bounds are inclusive. Use ISO 8601 UTC timestamps. A negative limit,
 reversed range or unknown job field returns 400. Zero selects nothing.
 
+## Poll or cancel a job
+
+The HTTP 202 response includes a `jobId` and a relative `Location` such as
+`/replay/jobs/4171bfe4-fc78-49ba-bae4-8acb4c361809`. Use the returned ID on the same server instance.
+
+```bash
+job=4171bfe4-fc78-49ba-bae4-8acb4c361809
+curl -H "X-Api-Key: $ReplayKey" "http://127.0.0.1:5081/replay/jobs/$job"
+```
+
+While a job is `Running`, `completedAtUtc` and `result` are null. A preview of one valid recording can finish like this.
+
+```json
+{
+  "jobId": "4171bfe4-fc78-49ba-bae4-8acb4c361809",
+  "status": "Completed",
+  "startedAtUtc": "2026-01-05T10:00:00Z",
+  "completedAtUtc": "2026-01-05T10:00:01Z",
+  "result": { "total": 1, "succeeded": 1, "failed": 0 }
+}
+```
+
+- `Completed` means processing finished. Check `result.failed` for individual failures and `result.total` for an empty selection.
+- `Failed` means the job could not finish, for example when storage could not be read.
+- `Cancelled` means the worker stopped after cancellation. Any operations already sent to a live target can still take effect.
+
+To stop a running job, use its cancellation endpoint.
+
+```bash
+curl -X POST -H "X-Api-Key: $ReplayKey" "http://127.0.0.1:5081/replay/jobs/$job/cancel"
+```
+
+History is local to the process. A restart clears it. `CompletedJobLimit` retains the most recent 100 finished jobs by default.
+See [API troubleshooting](troubleshooting.md#replay-api-errors) for missing jobs and rejected requests.
+
 ## Bound memory and concurrency
 
 `MaxRecords` limits both listings and replay selections to 100 recordings by
@@ -108,10 +153,8 @@ configured, only `dryRun: true` is allowed. Live replay is the default when
 
 For a status comparison, capture response metadata with `IncludeResponse`
 enabled. Submit `{"methods":["GET"],"take":20,"compareStatus":true}` to
-compare against the configured server. In comparison mode, missing response metadata fails validation. Truncated
-or redacted request bodies fail validation in all modes. Other records continue.
+compare against the configured server. In comparison mode, missing response metadata
+fails validation. Truncated or redacted request bodies fail validation in all modes. Other records continue.
 
-Jobs are local to the process. Poll the same instance that accepted the job.
-A job moves from `Running` to `Completed`, `Cancelled` or `Failed`.
-Completed jobs can contain transport failures. By default HTTP error responses count as completed exchanges. The most recent 100 finished jobs are retained by default.
-Restarting the process loses job history. See [operations](operations.md).
+By default, an HTTP error response still counts as a completed exchange.
+Use [status comparison](replay-cli.md#compare-deployments) to detect regressions and follow the [replay checklist](operations.md#replay-safely).

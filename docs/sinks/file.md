@@ -1,5 +1,7 @@
 # File storage
 
+[Documentation](../README.md) / [Compare sinks](README.md)
+
 Reference `Memoa.Sinks.File`. Use a private directory outside the web root.
 
 ```csharp
@@ -33,4 +35,4 @@ files recursively in filesystem order. Unreadable records are skipped with a war
 directory yields no records through the library. Use a separate directory per
 application and rotate completed partitions outside Memoa.
 
-[Compare sinks](README.md) · [Local sample](../../samples/Memoa.Sample.Local/Program.cs)
+[Local sample](../../samples/Memoa.Sample.Local/Program.cs)

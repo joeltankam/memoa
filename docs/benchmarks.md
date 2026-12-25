@@ -1,5 +1,7 @@
 # Capture benchmark
 
+[Documentation](README.md) / [Development](README.md#development)
+
 Run from the repository root with .NET 10. Use a Release build outside the debugger.
 For comparable results, disable tiered compilation for the benchmark process.
 
@@ -72,3 +74,20 @@ delivered 257 after release and counted 19,743 drops. The optimized stalled
 case drained in 0.24–0.46 ms. This illustrates the configured loss policy
 under complete blockage. It does not predict outage loss at a particular
 production arrival rate.
+
+## Delivery refactor results
+
+A second comparison used the same request size and workload on .NET 10.0.16, Linux x64 and 16 logical CPUs.
+Each value below is the median managed allocation in bytes per submission across three separate runs of 20,000 submissions per case.
+
+| Scenario | [Before](https://github.com/joeltankam/memoa/commit/8abe56b) | [After](https://github.com/joeltankam/memoa/commit/d1cae07) |
+| --- | ---: | ---: |
+| No middleware | 1,392 | 1,392 |
+| Metadata only | 2,736 | 2,624 |
+| Inline | 6,448 | 6,336 |
+| Background | 6,543 | 6,431 |
+| Stalled | 6,448 | 6,407 |
+
+Inline capture allocated 112 fewer bytes per submission. Each healthy sink delivered all 20,000 recordings.
+Each stalled run delivered 257 and reported 19,743 drops. The configured queue held 256 records, with one more in flight.
+Use these results to compare the two revisions under this workload. Production sizing requires measurements with your sink and concurrency.

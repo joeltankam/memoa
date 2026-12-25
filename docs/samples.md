@@ -1,7 +1,16 @@
 # Sample applications
 
+[Documentation](README.md) / [First capture](getting-started.md)
+
 Run commands from the repository root with the .NET 10 SDK. Use synthetic
 traffic. Each example below assumes you stop the previous app or use another port.
+
+| Try | Local port | Prerequisite |
+| --- | --- | --- |
+| [File capture](#local-capture) | 5080 | Writable sample directory |
+| [Replay API](#replay-api) | 5081 | `ReplayKey` environment variable |
+| [Blob storage](#azure-blob-storage) | 5082 | Azurite |
+| [Serilog](#serilog) | 5083 | Console access |
 
 ## Local capture
 

@@ -1,5 +1,7 @@
 # Azure Blob Storage
 
+[Documentation](../README.md) / [Compare sinks](README.md)
+
 Reference `Memoa.Sinks.AzureBlobStorage`. For a local test, start
 [Azurite](../../CONTRIBUTING.md#run-integration-tests) and use the development connection string.
 
@@ -28,4 +30,4 @@ out of source control and logs.
 Queries filter decoded recordings by capture time across all matching dates.
 Allow for listing and download costs on large containers.
 
-[Compare sinks](README.md) · [Azure sample](../../samples/Memoa.Sample.Api/Program.cs)
+[Azure sample](../../samples/Memoa.Sample.Api/Program.cs)
