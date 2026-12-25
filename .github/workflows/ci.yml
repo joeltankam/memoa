@@ -62,6 +62,10 @@ jobs:
           cache: true
           cache-dependency-path: Directory.Packages.props
 
+      - name: Check documentation links, headings and JSON examples
+        shell: pwsh
+        run: ./build/Test-Documentation.ps1
+
       - name: Validate release version selection
         run: |
           diff -u <(printf 'MemoaReleasePrefix=1.2.3\nVersionSuffix=\nIsCIBuild=true\n') <(bash build/release-version.sh v1.2.3)
@@ -76,6 +80,9 @@ jobs:
 
       - run: dotnet restore
       - run: dotnet build -c Release --no-restore
+
+      - name: Compile the documentation examples and verify the first capture
+        run: bash build/test-first-capture.sh
 
       - name: Unit and integration tests
         run: >-

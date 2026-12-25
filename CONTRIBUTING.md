@@ -52,6 +52,24 @@ dotnet test -c Release --no-build
 | Command parsing and job management | [CLI](src/Memoa.Replay.Cli) · [Replay API](src/Memoa.Replay.Api) |
 | Examples and benchmarks | [Samples](samples) · [Capture benchmark](docs/benchmarks.md) |
 
+## Check the documentation
+
+Run the link checker with PowerShell from the repository root. It follows local Markdown links from the README,
+checks path casing against the Git index, validates heading references and parses fenced JSON examples.
+Stage new files before running it so Git can see them.
+
+```powershell
+./build/Test-Documentation.ps1
+```
+
+After the Release build, use Bash and curl on Linux to reproduce the CI walkthrough.
+It compiles the complete programs from the README, API and custom sink guides on both targets.
+It then starts the local sample on port 5080 with a fresh content root and previews its recording with both CLI runtimes.
+
+```bash
+bash build/test-first-capture.sh
+```
+
 ## Check a change
 
 - Add a regression test for behavior changes. Keep both supported frameworks passing.
