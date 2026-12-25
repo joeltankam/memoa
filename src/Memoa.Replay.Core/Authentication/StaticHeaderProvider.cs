@@ -1,7 +1,7 @@
 namespace Memoa.Replay.Authentication;
 
 /// <summary>
-/// Authentication provider that applies a static header name/value pair to every request.
+/// Sets a static authentication header, replacing any existing values for that name.
 /// Useful for API key authentication (e.g., <c>X-Api-Key: secret</c>).
 /// </summary>
 public sealed class StaticHeaderProvider : IReplayAuthenticationProvider
@@ -19,7 +19,17 @@ public sealed class StaticHeaderProvider : IReplayAuthenticationProvider
 
     public ValueTask AuthenticateAsync(HttpRequestMessage message, CancellationToken cancellationToken)
     {
-        message.Headers.TryAddWithoutValidation(_headerName, _headerValue);
+        SetHeader(message, _headerName, _headerValue);
         return ValueTask.CompletedTask;
+    }
+
+    internal static void SetHeader(HttpRequestMessage message, string name, string value)
+    {
+        // A provider can run after recorded headers or another provider have populated the request.
+        message.Headers.Remove(name);
+        if (!message.Headers.TryAddWithoutValidation(name, value))
+        {
+            throw new InvalidOperationException("Could not set the target authentication header.");
+        }
     }
 }

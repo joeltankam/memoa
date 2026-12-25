@@ -137,7 +137,9 @@ separately to each job. All three settings must be positive.
 
 Set `TargetBaseUrl` to an isolated HTTP(S) origin with no path, query,
 fragment or credentials. Configure `TargetAuthentication` on the server for
-a bearer token, custom header or OAuth client credentials. With no target
+a bearer token, custom header or OAuth client credentials. A custom header
+set through `HeaderName` and `HeaderValue` or `StaticHeaderProvider` replaces
+all recorded values with the same name, regardless of casing. With no target
 configured, only `dryRun: true` is allowed. Live replay is the default when
 `dryRun` is omitted. Never use a production destination.
 

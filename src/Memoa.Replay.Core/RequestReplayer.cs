@@ -210,7 +210,7 @@ public sealed class RequestReplayer : IDisposable
         }
         else if (!string.IsNullOrEmpty(auth.HeaderName) && !string.IsNullOrEmpty(auth.HeaderValue))
         {
-            message.Headers.TryAddWithoutValidation(auth.HeaderName, auth.HeaderValue);
+            StaticHeaderProvider.SetHeader(message, auth.HeaderName, auth.HeaderValue);
         }
 
         auth.ConfigureRequest?.Invoke(message);

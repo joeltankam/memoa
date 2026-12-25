@@ -24,6 +24,8 @@ if you use an earlier build.
 
 ### Replay
 
+- `StaticHeaderProvider` now replaces matching recorded credentials instead of
+  sending them alongside the target credential.
 - Added `sources`, `preview`, `run` and `prune` commands using System.CommandLine.
   See the [CLI reference](docs/replay-cli.md).
 - Added ID deduplication, bounded selection, relative timing and optional

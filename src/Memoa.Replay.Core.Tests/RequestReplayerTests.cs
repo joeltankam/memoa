@@ -284,12 +284,13 @@ internal class RequestReplayerTests
         handler.CapturedRequests.Should().BeEmpty();
     }
 
-    [Test]
-    public async Task TargetCredentialsReplaceRecordedCustomAuthAndConnectionHeadersAreOmitted()
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task TargetCredentialsReplaceRecordedCustomAuthAndConnectionHeadersAreOmitted(bool useProvider)
     {
         var request = CreateRequest(headers: new Dictionary<string, string[]>
         {
-            ["X-Tenant-Key"] = ["captured-secret"],
+            ["X-Tenant-Key"] = ["captured-secret", "another-secret"],
             ["connection"] = ["keep-alive, X-Transient", "Other"],
             ["X-Transient"] = ["internal"],
             ["other"] = ["private"]
@@ -297,7 +298,9 @@ internal class RequestReplayerTests
         var handler = new FakeHttpMessageHandler();
         using var sut = CreateReplayer(handler, new ReplayOptions
         {
-            Authentication = new() { HeaderName = "x-tenant-key", HeaderValue = "staging" }
+            Authentication = useProvider
+                ? new() { Provider = new StaticHeaderProvider("x-tenant-key", "staging") }
+                : new() { HeaderName = "x-tenant-key", HeaderValue = "staging" }
         });
         await sut.ReplayAsync(ToAsyncEnumerable([request]), null, CancellationToken.None);
 
