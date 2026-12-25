@@ -20,9 +20,9 @@ internal sealed class ResponseCaptureStream : Stream
     // The underlying HTTP stream may not support Length.
     public long TotalBytesWritten { get; private set; }
 
-    public bool Truncated => TotalBytesWritten > _buffer.Length;
+    public bool Truncated => TotalBytesWritten > _maxSize;
 
-    /// <summary>A view of the captured prefix. Consume it before disposing this wrapper.</summary>
+    /// <summary>The captured prefix remains available if a downstream writer closes the stream.</summary>
     public ReadOnlySpan<byte> CapturedBytes
     {
         get

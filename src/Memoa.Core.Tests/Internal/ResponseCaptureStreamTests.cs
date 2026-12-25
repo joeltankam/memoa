@@ -128,6 +128,23 @@ internal class ResponseCaptureStreamTests
     }
 
     [Test]
+    public async Task ReadResponse_CanReadCaptureAfterDownstreamWriterClosesStream()
+    {
+        var options = new MemoaCaptureOptions { MaxResponseBodySizeBytes = 3 };
+        using var stream = new ResponseCaptureStream(Stream.Null, options.MaxResponseBodySizeBytes);
+        await using (var writer = new StreamWriter(stream))
+        {
+            await writer.WriteAsync("abcdef");
+        }
+
+        var body = BodyCapture.ReadResponse(stream, "text/plain", options);
+
+        body.Text.Should().Be("abc");
+        body.Length.Should().Be(6);
+        body.Truncated.Should().BeTrue();
+    }
+
+    [Test]
     public void Write_ShouldCaptureAndForward()
     {
         // Arrange
