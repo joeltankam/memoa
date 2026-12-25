@@ -9,7 +9,7 @@ internal static class GlobMatcher
 {
     /// <summary>
     /// Tests whether a value matches a glob pattern.
-    /// Supports '*' (any characters) and '?' (single character).
+    /// '*' stays within one path segment, '**' crosses segments and '?' matches one character.
     /// </summary>
     public static bool IsMatch(string value, string pattern)
     {
@@ -37,6 +37,10 @@ internal static class GlobMatcher
 
         return false;
     }
+
+    /// <summary>An empty include list allows every value. Exclusions always win.</summary>
+    public static bool ShouldInclude(string value, IReadOnlyList<string> includes, IReadOnlyList<string> excludes)
+        => (includes.Count == 0 || IsMatchAny(value, includes)) && !IsMatchAny(value, excludes);
 
     private static string GlobToRegex(string pattern)
     {

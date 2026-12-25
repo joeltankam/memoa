@@ -110,8 +110,7 @@ internal sealed class MemoaMiddleware
     private static bool ShouldCapture(string path, string method, MemoaOptions options)
     {
         var filters = options.Filters;
-        var pathFilter = new PathFilter(filters.PathIncludePatterns, filters.PathExcludePatterns);
-        if (!pathFilter.ShouldInclude(path))
+        if (!GlobMatcher.ShouldInclude(path, filters.PathIncludePatterns, filters.PathExcludePatterns))
         {
             return false;
         }

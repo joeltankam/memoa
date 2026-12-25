@@ -7,6 +7,52 @@ namespace Memoa.Tests;
 [TestFixture(TestOf = typeof(GlobMatcher))]
 internal class GlobMatcherTests
 {
+    [TestCase("Content-Type")]
+    [TestCase("/api/values")]
+    public void ShouldInclude_AllowsAnyValueWithoutPatterns(string value)
+    {
+        GlobMatcher.ShouldInclude(value, [], []).Should().BeTrue();
+    }
+
+    [TestCase("/api/values", true)]
+    [TestCase("/api/private/orders", false)]
+    [TestCase("/health", false)]
+    [TestCase("X-Request-Id", true)]
+    [TestCase("x-secret", false)]
+    [TestCase("Authorization", false)]
+    public void ShouldInclude_RequiresAnIncludeMatchAndNoExclusion(string value, bool expected)
+    {
+        GlobMatcher.ShouldInclude(value, ["/api/**", "X-*"], ["/api/private/**", "X-Secret"])
+            .Should().Be(expected);
+    }
+
+    [TestCase("/api/values", true)]
+    [TestCase("/health", false)]
+    [TestCase("/healthz", false)]
+    [TestCase("/metrics", false)]
+    [TestCase("/favicon.ico", false)]
+    public void ShouldInclude_AppliesDefaultPathFilters(string path, bool expected)
+    {
+        var options = new MemoaFilterOptions();
+        GlobMatcher.ShouldInclude(path, options.PathIncludePatterns, options.PathExcludePatterns)
+            .Should().Be(expected);
+    }
+
+    [TestCase("Content-Type", true)]
+    [TestCase("Authorization", false)]
+    [TestCase("authorization", false)]
+    [TestCase("AUTHORIZATION", false)]
+    [TestCase("Cookie", false)]
+    [TestCase("Set-Cookie", false)]
+    [TestCase("Proxy-Authorization", false)]
+    [TestCase("X-Api-Key", false)]
+    public void ShouldInclude_AppliesDefaultHeaderFilters(string name, bool expected)
+    {
+        var options = new MemoaCaptureOptions();
+        GlobMatcher.ShouldInclude(name, options.HeaderAllowList, options.HeaderDenyList)
+            .Should().Be(expected);
+    }
+
     [TestCase("/api/values", "/api/values", true)]
     [TestCase("/api/values", "/api/other", false)]
     [TestCase("/api/values", "/api/*", true)]

@@ -63,12 +63,11 @@ internal static class CaptureMetadata
 
     public static IReadOnlyDictionary<string, string[]> GetHeaders(IHeaderDictionary headers, MemoaCaptureOptions options)
     {
-        var filter = new HeaderFilter(options.HeaderAllowList, options.HeaderDenyList);
         var result = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase);
 
         foreach (var header in headers)
         {
-            if (filter.ShouldInclude(header.Key))
+            if (GlobMatcher.ShouldInclude(header.Key, options.HeaderAllowList, options.HeaderDenyList))
             {
                 result[header.Key] = header.Value.Select(static v => v ?? string.Empty).ToArray();
             }
