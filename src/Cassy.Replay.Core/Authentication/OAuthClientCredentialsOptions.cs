@@ -39,15 +39,20 @@ public sealed class OAuthClientCredentialsOptions
     public TimeSpan ExpiryBuffer { get; set; } = TimeSpan.FromSeconds(60);
 
     /// <summary>Validate the refresh window before starting replay.</summary>
+    /// <summary>Permit an HTTP token endpoint for isolated development only.</summary>
+    public bool AllowInsecureHttp { get; set; }
+
     public void Validate()
     {
-        if (ExpiryBuffer < TimeSpan.Zero || ExpiryBuffer > DateTimeOffset.UtcNow - DateTimeOffset.MinValue)
+        if (ExpiryBuffer < TimeSpan.Zero || ExpiryBuffer >= TimeSpan.FromSeconds(int.MaxValue))
         {
             throw new Microsoft.Extensions.Options.OptionsValidationException(string.Empty,
-                typeof(OAuthClientCredentialsOptions), ["ExpiryBuffer must be non-negative and fit the token refresh timestamp."]);
+                typeof(OAuthClientCredentialsOptions), ["ExpiryBuffer must be non-negative and be smaller than the maximum token lifetime."]);
         }
         if (!ReplayHttp.TryUrl(TokenEndpoint, out var url) || url.Fragment.Length != 0)
             throw new ArgumentException("TokenEndpoint must be an absolute HTTP(S) URL without credentials or fragment.");
+        if (url.Scheme != Uri.UriSchemeHttps && !AllowInsecureHttp)
+            throw new ArgumentException("TokenEndpoint requires HTTPS. AllowInsecureHttp is for development only.");
         ArgumentException.ThrowIfNullOrWhiteSpace(ClientId);
         ArgumentException.ThrowIfNullOrWhiteSpace(ClientSecret);
     }

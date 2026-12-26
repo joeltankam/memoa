@@ -76,14 +76,21 @@ headers. Other custom headers may still contain credentials. Review your
 - `--timeline relative` waits for the recorded interval after each response.
   It runs sequentially. Network latency adds to elapsed time.
 
-Choose one authentication method per run. Avoid placing reusable secrets
-in command history or shared logs.
+Choose one authentication method per run. Command-line secrets can appear in
+shell history, process listings and logs. Prefer a protected environment variable
+injected by your secret manager. Pass its name with `--auth-oauth-client-secret-env CASSY_CLIENT_SECRET`.
+Use HTTPS for credentialed targets.
 
 | Method | Options |
 | --- | --- |
 | Bearer | `--auth-token` |
 | Custom header | `--auth-header 'Name:Value'` |
-| OAuth client credentials | `--auth-oauth-endpoint`, `--auth-oauth-client-id`, `--auth-oauth-client-secret`, optional `--auth-oauth-scope` |
+| OAuth client credentials | `--auth-oauth-endpoint`, `--auth-oauth-client-id`, `--auth-oauth-client-secret-env` or `--auth-oauth-client-secret`, optional `--auth-oauth-scope` |
+
+OAuth token endpoints require HTTPS. Only use `--auth-oauth-allow-http` in isolated
+development. The issuer must return a nonempty bearer `access_token` and positive
+integer `expires_in` seconds (number or decimal string) exceeding the default
+60-second refresh buffer plus acquisition time. Missing expiry now fails.
 
 ## Compare deployments
 

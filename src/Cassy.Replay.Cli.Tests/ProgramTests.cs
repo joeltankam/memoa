@@ -35,6 +35,9 @@ internal class ProgramTests
     [TestCase("run file --directory . --target file:///tmp")]
     [TestCase("run file --directory . --target http://localhost --timeline unknown")]
     [TestCase("run file --directory . --target http://localhost --parallelism 0")]
+    [TestCase("run file --directory . --target http://localhost --auth-oauth-endpoint http://localhost/token --auth-oauth-client-id id --auth-oauth-client-secret test")]
+    [TestCase("run file --directory . --target http://localhost --auth-oauth-client-secret-env CASSY_MISSING_TEST_SECRET")]
+    [TestCase("run file --directory . --target http://localhost --auth-oauth-client-secret-env PATH --auth-oauth-client-secret test")]
     [TestCase("run file --directory . --target http://localhost --auth-header invalid")]
     [TestCase("run file --directory . --target http://localhost --auth-oauth-client-id incomplete")]
     [TestCase("run file --directory . --target http://localhost --auth-header X-Key:test --auth-token token")]
@@ -43,6 +46,28 @@ internal class ProgramTests
     {
         var (code, _, _) = await InvokeAsync(args.Split(' '));
         code.Should().NotBe(0);
+    }
+
+    [Test]
+    public void ReadsClientSecretFromEnvironmentWithExplicitHttpOptIn()
+    {
+        var variable = $"CASSY_TEST_{Guid.NewGuid():N}";
+        Environment.SetEnvironmentVariable(variable, "test-secret");
+        try
+        {
+            var destination = new DestinationOptions();
+            var command = new Command("run");
+            destination.AddTo(command);
+            var parsed = command.Parse(["--target", "https://target.invalid", "--auth-oauth-client-id", "id",
+                "--auth-oauth-client-secret-env", variable, "--auth-oauth-endpoint", "http://localhost/token",
+                "--auth-oauth-allow-http"]);
+            parsed.Errors.Should().BeEmpty();
+            destination.Parse(parsed).Authentication!.OAuthClientCredentials!.ClientSecret.Should().Be("test-secret");
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(variable, null);
+        }
     }
 
     [Test]

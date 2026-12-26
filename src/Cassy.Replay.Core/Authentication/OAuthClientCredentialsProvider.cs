@@ -11,6 +11,8 @@ namespace Cassy.Replay.Authentication;
 public sealed class OAuthClientCredentialsProvider : IReplayAuthenticationProvider, IDisposable
 {
     private const int MaxTokenResponseBytes = 64 * 1024;
+    private readonly Uri _endpoint;
+    private readonly TimeSpan _expiryBuffer;
     private readonly OAuthClientCredentialsOptions _options;
     private readonly HttpClient _httpClient;
     private readonly bool _ownsHttpClient;
@@ -20,7 +22,7 @@ public sealed class OAuthClientCredentialsProvider : IReplayAuthenticationProvid
     private volatile CachedToken? _cachedToken;
 
     public OAuthClientCredentialsProvider(OAuthClientCredentialsOptions options)
-        : this(options, new HttpClient(), ownsHttpClient: true)
+        : this(options, new HttpClient(ReplayHttp.CreateHandler()), ownsHttpClient: true)
     {
     }
 
@@ -35,6 +37,8 @@ public sealed class OAuthClientCredentialsProvider : IReplayAuthenticationProvid
         ArgumentNullException.ThrowIfNull(httpClient);
 
         options.Validate();
+        _endpoint = new Uri(options.TokenEndpoint);
+        _expiryBuffer = options.ExpiryBuffer;
         _options = options;
         _httpClient = httpClient;
         _ownsHttpClient = ownsHttpClient;
@@ -42,6 +46,7 @@ public sealed class OAuthClientCredentialsProvider : IReplayAuthenticationProvid
 
     public async ValueTask AuthenticateAsync(HttpRequestMessage message, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         var token = await GetTokenAsync(cancellationToken).ConfigureAwait(false);
         message.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
     }
@@ -89,7 +94,7 @@ public sealed class OAuthClientCredentialsProvider : IReplayAuthenticationProvid
             parameters.Add(new("resource", _options.Resource));
         }
 
-        using var request = new HttpRequestMessage(HttpMethod.Post, _options.TokenEndpoint)
+        using var request = new HttpRequestMessage(HttpMethod.Post, _endpoint)
         {
             Content = new FormUrlEncodedContent(parameters)
         };
@@ -97,6 +102,7 @@ public sealed class OAuthClientCredentialsProvider : IReplayAuthenticationProvid
         // ResponseHeadersRead bypasses HttpClient's full-body buffering and body timeout.
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(_httpClient.Timeout);
+        var started = DateTimeOffset.UtcNow;
         using var response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token)
             .ConfigureAwait(false);
         response.EnsureSuccessStatusCode();
@@ -111,26 +117,42 @@ public sealed class OAuthClientCredentialsProvider : IReplayAuthenticationProvid
         if (count > MaxTokenResponseBytes)
             throw new InvalidDataException("OAuth token response exceeds 64 KiB.");
 
-        using var document = JsonDocument.Parse(bytes.AsMemory(0, count));
-        var root = document.RootElement;
-        var accessToken = root.GetProperty("access_token").GetString()
-            ?? throw new InvalidOperationException("Token response did not contain an access_token.");
-
-        var expiresIn = TimeSpan.FromHours(1);
-        if (root.TryGetProperty("expires_in", out var expiry))
+        JsonDocument document;
+        try
         {
-            if (expiry.ValueKind is not (JsonValueKind.Number or JsonValueKind.String) ||
-                !int.TryParse(expiry.ToString(), NumberStyles.None, CultureInfo.InvariantCulture, out var seconds))
-            {
-                throw new InvalidDataException("OAuth expires_in must be a non-negative integer in seconds.");
-            }
-
-            expiresIn = TimeSpan.FromSeconds(seconds);
+            document = JsonDocument.Parse(bytes.AsMemory(0, count));
+        }
+        catch (JsonException)
+        {
+            throw new InvalidDataException("OAuth token response is not valid JSON.");
         }
 
-        _cachedToken = new CachedToken(accessToken, DateTimeOffset.UtcNow + expiresIn - _options.ExpiryBuffer);
+        using (document)
+        {
+            var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object ||
+                !root.TryGetProperty("access_token", out var token) || token.ValueKind != JsonValueKind.String ||
+                token.GetString() is not { Length: > 0 } accessToken || accessToken.Any(c => c < '!' || c > '~'))
+                throw new InvalidDataException("OAuth response requires a nonempty bearer access_token.");
 
-        return accessToken;
+            if (root.TryGetProperty("token_type", out var type) &&
+                (type.ValueKind != JsonValueKind.String || !string.Equals(type.GetString(), "Bearer", StringComparison.OrdinalIgnoreCase)))
+                throw new InvalidDataException("OAuth token_type must be Bearer.");
+
+            if (!root.TryGetProperty("expires_in", out var expiry) ||
+                expiry.ValueKind is not (JsonValueKind.Number or JsonValueKind.String) ||
+                !int.TryParse(expiry.ToString(), NumberStyles.None, CultureInfo.InvariantCulture, out var seconds) ||
+                seconds <= 0)
+                throw new InvalidDataException("OAuth expires_in must be a positive integer in seconds.");
+
+            var refreshAt = started.AddSeconds(seconds) - _expiryBuffer;
+            if (refreshAt <= DateTimeOffset.UtcNow)
+                throw new InvalidDataException("OAuth expires_in must exceed ExpiryBuffer and token acquisition time.");
+
+            cancellationToken.ThrowIfCancellationRequested();
+            _cachedToken = new CachedToken(accessToken, refreshAt);
+            return accessToken;
+        }
     }
 
     public void Dispose()

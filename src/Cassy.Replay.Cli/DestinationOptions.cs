@@ -15,6 +15,9 @@ internal sealed class DestinationOptions
     private readonly Option<string> _secret = new("--auth-oauth-client-secret") { Description = "OAuth client secret." };
     private readonly Option<string> _scope = new("--auth-oauth-scope") { Description = "OAuth scope." };
 
+    private readonly Option<string> _secretEnv = new("--auth-oauth-client-secret-env") { Description = "Name of the environment variable holding the client secret." };
+    private readonly Option<bool> _allowHttp = new("--auth-oauth-allow-http") { Description = "Allow HTTP token endpoint for development only." };
+
     public void AddTo(Command command)
     {
         command.Add(_target);
@@ -26,6 +29,8 @@ internal sealed class DestinationOptions
         command.Add(_endpoint);
         command.Add(_client);
         command.Add(_secret);
+        command.Add(_secretEnv);
+        command.Add(_allowHttp);
         command.Add(_scope);
     }
 
@@ -71,8 +76,17 @@ internal sealed class DestinationOptions
         var endpoint = parse.GetValue(_endpoint);
         var client = parse.GetValue(_client);
         var secret = parse.GetValue(_secret);
+        var variable = parse.GetValue(_secretEnv);
+        if (variable is not null)
+        {
+            if (secret is not null)
+                throw new UsageException("Specify only one OAuth client secret source.");
+            if (string.IsNullOrWhiteSpace(variable) || string.IsNullOrWhiteSpace(secret = Environment.GetEnvironmentVariable(variable)))
+                throw new UsageException("OAuth client secret environment variable is missing or empty.");
+        }
+        var allowHttp = parse.GetValue(_allowHttp);
         var scope = parse.GetValue(_scope);
-        var oauth = endpoint is not null || client is not null || secret is not null || scope is not null;
+        var oauth = allowHttp || endpoint is not null || client is not null || secret is not null || scope is not null;
         if (token is null && header is null && !oauth) return null;
 
         var auth = new ReplayAuthentication { BearerToken = token };
@@ -80,7 +94,8 @@ internal sealed class DestinationOptions
         {
             auth.OAuthClientCredentials = new()
             {
-                TokenEndpoint = endpoint ?? "", ClientId = client ?? "", ClientSecret = secret ?? "", Scope = scope
+                TokenEndpoint = endpoint ?? "", ClientId = client ?? "", ClientSecret = secret ?? "", Scope = scope,
+                AllowInsecureHttp = allowHttp
             };
         }
 
