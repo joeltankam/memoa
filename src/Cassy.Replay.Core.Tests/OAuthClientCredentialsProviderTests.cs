@@ -8,6 +8,40 @@ namespace Cassy.Replay.Tests;
 [TestFixture(TestOf = typeof(OAuthClientCredentialsProvider))]
 internal sealed class OAuthClientCredentialsProviderTests
 {
+    [TestCase(65536)]
+    [TestCase(65537)]
+    public async Task TokenLimitAppliesWithoutContentLength(int size)
+    {
+        var json = """{"access_token":"bounded"}""".PadRight(size);
+        using var client = new HttpClient(new TokenHandler(json));
+        using var provider = new OAuthClientCredentialsProvider(new OAuthClientCredentialsOptions
+        {
+            TokenEndpoint = "https://issuer.invalid/token", ClientId = "client", ClientSecret = "secret"
+        }, client);
+        using var request = new HttpRequestMessage();
+        Func<Task> authenticate = () => provider.AuthenticateAsync(request, CancellationToken.None).AsTask();
+        if (size > 65536)
+        {
+            await authenticate.Should().ThrowAsync<InvalidDataException>().WithMessage("*64 KiB*");
+        }
+        else
+        {
+            await authenticate();
+            request.Headers.Authorization!.Parameter.Should().Be("bounded");
+        }
+    }
+
+    private sealed class NonSeekableStream(string json) : MemoryStream(System.Text.Encoding.UTF8.GetBytes(json))
+    {
+        public override bool CanSeek => false;
+    }
+
+    private sealed class TokenHandler(string json) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            => Task.FromResult(new HttpResponseMessage { Content = new StreamContent(new NonSeekableStream(json)) });
+    }
+
     [Test]
     public async Task AuthenticateAsync_ConcurrentCallersShareOneRefreshAndReuseTheNewToken()
     {
@@ -60,7 +94,7 @@ internal sealed class OAuthClientCredentialsProviderTests
             return new HttpResponseMessage(HttpStatusCode.OK)
             {
                 Content = new StringContent(refreshing
-                    ? """{"access_token":"fresh","expires_in":3600}"""
+                    ? """{"access_token":"fresh","expires_in":"3600"}"""
                     : """{"access_token":"expiring","expires_in":0}""")
             };
         }

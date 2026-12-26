@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net.Http.Headers;
 using System.Text.Json;
 
@@ -9,6 +10,7 @@ namespace Cassy.Replay.Authentication;
 /// </summary>
 public sealed class OAuthClientCredentialsProvider : IReplayAuthenticationProvider, IDisposable
 {
+    private const int MaxTokenResponseBytes = 64 * 1024;
     private readonly OAuthClientCredentialsOptions _options;
     private readonly HttpClient _httpClient;
     private readonly bool _ownsHttpClient;
@@ -107,18 +109,39 @@ public sealed class OAuthClientCredentialsProvider : IReplayAuthenticationProvid
             Content = new FormUrlEncodedContent(parameters)
         };
 
-        using var response = await _httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
+        // ResponseHeadersRead bypasses HttpClient's full-body buffering and body timeout.
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        deadline.CancelAfter(_httpClient.Timeout);
+        using var response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token)
+            .ConfigureAwait(false);
         response.EnsureSuccessStatusCode();
 
-        using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
-        using var document = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken).ConfigureAwait(false);
+        if (response.Content.Headers.ContentLength > MaxTokenResponseBytes)
+            throw new InvalidDataException("OAuth token response exceeds 64 KiB.");
 
-        var accessToken = document.RootElement.GetProperty("access_token").GetString()
+        using var stream = await response.Content.ReadAsStreamAsync(deadline.Token).ConfigureAwait(false);
+        var bytes = new byte[MaxTokenResponseBytes + 1];
+        var count = await stream.ReadAtLeastAsync(bytes, bytes.Length, throwOnEndOfStream: false, deadline.Token)
+            .ConfigureAwait(false);
+        if (count > MaxTokenResponseBytes)
+            throw new InvalidDataException("OAuth token response exceeds 64 KiB.");
+
+        using var document = JsonDocument.Parse(bytes.AsMemory(0, count));
+        var root = document.RootElement;
+        var accessToken = root.GetProperty("access_token").GetString()
             ?? throw new InvalidOperationException("Token response did not contain an access_token.");
 
-        var expiresIn = document.RootElement.TryGetProperty("expires_in", out var expiresInElement)
-            ? TimeSpan.FromSeconds(expiresInElement.GetInt32())
-            : TimeSpan.FromHours(1);
+        var expiresIn = TimeSpan.FromHours(1);
+        if (root.TryGetProperty("expires_in", out var expiry))
+        {
+            if (expiry.ValueKind is not (JsonValueKind.Number or JsonValueKind.String) ||
+                !int.TryParse(expiry.ToString(), NumberStyles.None, CultureInfo.InvariantCulture, out var seconds))
+            {
+                throw new InvalidDataException("OAuth expires_in must be a non-negative integer in seconds.");
+            }
+
+            expiresIn = TimeSpan.FromSeconds(seconds);
+        }
 
         _cachedToken = new CachedToken(accessToken, DateTimeOffset.UtcNow + expiresIn - _options.ExpiryBuffer);
 
