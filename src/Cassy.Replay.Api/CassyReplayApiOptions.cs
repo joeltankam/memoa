@@ -24,6 +24,9 @@ public sealed class CassyReplayApiOptions
     /// </summary>
     public string? AuthorizationPolicy { get; set; }
 
+    /// <summary>Explicitly allow live replay without Cassy authorization when the host secures the routes.</summary>
+    public bool AllowAnonymousReplay { get; set; }
+
     /// <summary>
     /// The name of the header used for API key authentication.
     /// Default: <c>"X-Api-Key"</c>.

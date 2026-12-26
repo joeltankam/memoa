@@ -90,6 +90,28 @@ internal class RequestReplayerTests
             NullLogger<RequestReplayer>.Instance);
     }
 
+    [Test]
+    public async Task ConfiguredOriginWorksWithoutClientBaseAddress()
+    {
+        var handler = new FakeHttpMessageHandler();
+        using var client = new HttpClient(handler);
+        using var replay = new RequestReplayer(client, new ReplayOptions { TargetBaseUrl = "https://target.test" },
+            NullLogger<RequestReplayer>.Instance);
+        await replay.ReplayAsync(ToAsyncEnumerable([CreateRequest()]), null, CancellationToken.None);
+        handler.CapturedRequests.Single().RequestUri!.AbsoluteUri.Should().Be("https://target.test/api/test");
+        client.BaseAddress.Should().BeNull();
+    }
+
+    [TestCase("https://other.test", "https://target.test")]
+    [TestCase(null, null)]
+    public void LiveReplayRejectsAmbiguousOrMissingOrigin(string? address, string? target)
+    {
+        using var client = new HttpClient { BaseAddress = address is null ? null : new Uri(address) };
+        Action create = () => new RequestReplayer(client, new ReplayOptions { TargetBaseUrl = target },
+            NullLogger<RequestReplayer>.Instance);
+        create.Should().Throw<ArgumentException>().WithMessage("*TargetBaseUrl*");
+    }
+
     // ── Empty source ──────────────────────────────────────────────────────────
 
     [TestCase(true, 1)]

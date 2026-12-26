@@ -97,10 +97,6 @@ internal sealed class ReplayJobTracker
             var take = Math.Min(request.Take ?? _options.MaxRecords, _options.MaxRecords);
             var targetBaseUrl = _options.TargetBaseUrl;
             using var httpClient = _httpClientFactory.CreateClient("CassyReplay");
-            if (!string.IsNullOrEmpty(targetBaseUrl))
-            {
-                httpClient.BaseAddress = new Uri(targetBaseUrl);
-            }
 
             var timelineMode = request.TimelineMode ?? _options.DefaultTimelineMode;
             var parallelism = Math.Min(request.Parallelism ?? 1, _options.MaxParallelism);

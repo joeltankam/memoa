@@ -17,6 +17,7 @@ public sealed class RequestReplayer : IDisposable
     public const string ReplayHeader = "X-Cassy-Replay";
 
     private readonly HttpClient _httpClient;
+    private readonly Uri? _target;
     private readonly ReplayOptions _options;
     private readonly ILogger<RequestReplayer> _logger;
     private OAuthClientCredentialsProvider? _oauthProvider;
@@ -27,6 +28,22 @@ public sealed class RequestReplayer : IDisposable
     /// </summary>
     public RequestReplayer(HttpClient httpClient, ReplayOptions options, ILogger<RequestReplayer> logger)
     {
+        var target = options.TargetBaseUrl ?? httpClient.BaseAddress?.AbsoluteUri;
+        if (target is not null || !options.DryRun)
+        {
+            if (!ReplayHttp.TryOrigin(target, out var origin))
+            {
+                throw new ArgumentException("Live replay requires an HTTP(S) origin in TargetBaseUrl or HttpClient.BaseAddress.");
+            }
+
+            if (httpClient.BaseAddress is { } address && address.AbsoluteUri != origin.AbsoluteUri)
+            {
+                throw new ArgumentException("TargetBaseUrl must match HttpClient.BaseAddress.");
+            }
+
+            _target = origin;
+        }
+
         _httpClient = httpClient;
         _options = options;
         _logger = logger;
@@ -166,6 +183,7 @@ public sealed class RequestReplayer : IDisposable
                 return new ReplayOutcome(request, true, null, null);
             }
 
+            message.RequestUri = new Uri(_target!, message.RequestUri!);
             await ApplyAuthenticationAsync(message, cancellationToken).ConfigureAwait(false);
             using var response = await _httpClient.SendAsync(
                 message, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);

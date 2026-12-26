@@ -27,10 +27,6 @@ internal static class ReplayCommand
         var reader = provider.CreateReader(parse);
         using var lifetime = reader as IDisposable;
         using var client = new HttpClient(ReplayHttp.CreateHandler());
-        if (options.TargetBaseUrl is not null)
-        {
-            client.BaseAddress = new Uri(options.TargetBaseUrl);
-        }
 
         var console = parse.InvocationConfiguration;
         using var replayer = new RequestReplayer(client, options, NullLogger<RequestReplayer>.Instance);

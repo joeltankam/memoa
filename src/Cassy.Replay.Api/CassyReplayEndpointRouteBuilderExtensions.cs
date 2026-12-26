@@ -36,16 +36,22 @@ public static class CassyReplayEndpointRouteBuilderExtensions
             throw new InvalidOperationException("TargetBaseUrl must be an HTTP(S) origin without credentials, path, query or fragment.");
         }
 
+        if (options.TargetBaseUrl is not null && !options.AllowAnonymousReplay &&
+            string.IsNullOrWhiteSpace(options.AuthorizationPolicy) && string.IsNullOrWhiteSpace(options.ApiKey))
+        {
+            throw new InvalidOperationException("Live replay requires AuthorizationPolicy or ApiKey. Set AllowAnonymousReplay only when the host protects these routes.");
+        }
+
         var prefix = options.RoutePrefix.TrimEnd('/');
 
         var group = endpoints.MapGroup(prefix);
 
-        if (!string.IsNullOrEmpty(options.AuthorizationPolicy))
+        if (!string.IsNullOrWhiteSpace(options.AuthorizationPolicy))
         {
             group.RequireAuthorization(options.AuthorizationPolicy);
         }
 
-        if (!string.IsNullOrEmpty(options.ApiKey))
+        if (!string.IsNullOrWhiteSpace(options.ApiKey))
         {
             group.AddEndpointFilter<CassyApiKeyEndpointFilter>();
         }

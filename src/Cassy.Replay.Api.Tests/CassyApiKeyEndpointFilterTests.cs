@@ -42,6 +42,7 @@ internal class CassyApiKeyEndpointFilterTests
                         services.AddCassyReplay(opts =>
                         {
                             opts.TargetBaseUrl = "http://localhost";
+                            opts.AllowAnonymousReplay = true;
                             configureOptions?.Invoke(opts);
                         });
                     })
@@ -66,6 +67,17 @@ internal class CassyApiKeyEndpointFilterTests
     }
 
     // ── Tests ─────────────────────────────────────────────────────────────────
+
+    [Test]
+    public async Task LiveReplayRequiresProtectionByDefault()
+    {
+        Func<Task> start = () => CreateTestHost(options =>
+        {
+            options.AllowAnonymousReplay = false;
+            options.ApiKey = " ";
+        });
+        await start.Should().ThrowAsync<InvalidOperationException>().WithMessage("*AuthorizationPolicy*ApiKey*");
+    }
 
     [Test]
     public async Task ListAndRunRejectOversizedSelections()
@@ -214,6 +226,7 @@ internal class CassyApiKeyEndpointFilterTests
         // Arrange
         var (host, client) = await CreateTestHost(opts =>
         {
+            opts.AllowAnonymousReplay = false;
             opts.ApiKey = "my-secret-key";
         });
 
@@ -235,6 +248,7 @@ internal class CassyApiKeyEndpointFilterTests
         // Arrange
         var (host, client) = await CreateTestHost(opts =>
         {
+            opts.AllowAnonymousReplay = false;
             opts.ApiKey = "my-secret-key";
         });
 
