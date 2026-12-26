@@ -101,6 +101,14 @@ It also shows how many recordings survive a stalled provider. The in-process mea
 Use the .NET 10 SDK to build from source. See [Contributing](CONTRIBUTING.md) for local tests, disposable services and documentation checks.
 Explore the [architecture](docs/architecture.md) or inspect the [CI workflow](.github/workflows/ci.yml).
 
+## Repository layout and tools
+
+Production projects live in `src/`, NUnit suites in `tests/` and build scripts in `eng/`.
+See [AGENTS.md](AGENTS.md) for commands and conventions. Claude Code and GitHub Copilot use the same guidance.
+The dev container includes Docker and the GitHub CLI. VS Code and Claude Code have MCP configurations for Microsoft Learn and NuGet.
+
+Report vulnerabilities through the [security policy](SECURITY.md).
+
 ## License
 
 MIT

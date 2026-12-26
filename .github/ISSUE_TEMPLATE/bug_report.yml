@@ -1,0 +1,24 @@
+name: Bug report
+description: Something does not behave as expected
+labels: [bug]
+body:
+  - type: textarea
+    attributes:
+      label: What happened
+      description: Include the expected and the actual behavior.
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: Steps to reproduce
+    validations:
+      required: true
+  - type: input
+    attributes:
+      label: Version and environment
+      description: Application version, operating system and `dotnet --version`.
+  - type: textarea
+    attributes:
+      label: Logs
+      description: Remove secrets and personal data first.
+      render: text

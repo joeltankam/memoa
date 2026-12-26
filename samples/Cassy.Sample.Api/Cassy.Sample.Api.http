@@ -1,0 +1,11 @@
+@host = http://localhost:59404
+
+GET {{host}}/api/hello
+Accept: application/json
+
+###
+
+POST {{host}}/api/echo
+Content-Type: application/json
+
+{"message":"Cassy sample"}

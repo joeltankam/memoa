@@ -1,0 +1,9 @@
+{
+  "config": {
+    // Prose is not hard-wrapped in this repository.
+    "MD013": false
+  },
+  "globs": ["**/*.md"],
+  // CLAUDE.md only imports AGENTS.md, so it has no heading.
+  "ignores": ["artifacts/**", "CLAUDE.md"]
+}

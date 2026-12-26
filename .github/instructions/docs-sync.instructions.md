@@ -1,5 +1,5 @@
 ---
-applyTo: 'src/**/*.cs,src/**/*.csproj,*.props,*.targets,*.slnx,samples/**/*.cs,benchmarks/**/*.cs,build/**/*.sh,.github/workflows/*.yml'
+applyTo: 'src/**/*.cs,src/**/*.csproj,tests/**/*.cs,tests/**/*.csproj,*.props,*.targets,*.slnx,samples/**/*.cs,benchmarks/**/*.cs,eng/**/*.sh,.github/workflows/*.yml'
 ---
 
 # Match documentation to behavior

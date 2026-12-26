@@ -18,3 +18,7 @@ applyTo: '**/*.cs'
 - Pass cancellation tokens through waits, I/O and async enumeration. Use `ConfigureAwait(false)` in libraries. Await work before disposing owned streams and clients.
 - Keep per-request allocations bounded. Avoid buffering an entire body to inspect a prefix. Restore borrowed stream positions and response wrappers even on failure.
 - Keep package versions in `Directory.Packages.props` and references in the consuming project. Check `Directory.Build.props` and `Directory.Build.targets` before adding project overrides.
+
+- Prefer internal sealed implementation types. Catch exceptions only when you can handle them.
+- Use structured logging, injectable clocks and typed HTTP clients where appropriate.
+- Keep endpoint registration separate from startup. Use typed results and avoid exposing exception details in HTTP responses.

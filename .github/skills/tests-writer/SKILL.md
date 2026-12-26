@@ -8,7 +8,7 @@ argument-hint: "[symbol, scenario or failing test]"
 
 ## Reproduce
 
-1. Read the implementation, caller, documented contract and nearest fixture. Follow the [testing conventions](../../instructions/testing.instructions.md).
+1. Read the implementation, caller, documented contract and nearest fixture. Follow the [testing conventions](../../instructions/tests.instructions.md).
 2. State the input, trigger and expected observable outcome. For a bug, run the smallest reproducer before the fix when possible. Confirm it fails for the reported reason.
 3. Reuse fixture helpers. Parameterize cases with the same assertion. Keep distinct failure modes independently diagnosable.
 
@@ -26,8 +26,8 @@ argument-hint: "[symbol, scenario or failing test]"
 For example, run the middleware fixture, then its project. Substitute the corresponding project and fixture for other changes.
 
 ```bash
-dotnet test src/Cassy.Core.Tests -c Release --filter "FullyQualifiedName`CassyMiddlewareTests"
-dotnet test src/Cassy.Core.Tests -c Release --no-build
+dotnet test tests/Cassy.Core.Tests -c Release --filter "FullyQualifiedName~CassyMiddlewareTests"
+dotnet test tests/Cassy.Core.Tests -c Release --no-build
 ```
 
 Rebuild if code changed between runs. Check discovery on net8.0 and net10.0. Zero matching tests means the filter needs correction.

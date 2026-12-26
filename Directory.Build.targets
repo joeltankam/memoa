@@ -7,16 +7,8 @@
     <PackageReleaseNotes Condition="'$(CassyReleasePrefix)' != ''">$(PackageProjectUrl)/releases/tag/v$(Version)</PackageReleaseNotes>
   </PropertyGroup>
   <ItemGroup Condition="'$(IsPackable)' == 'true'">
-    <None Include="$(MSBuildThisFileDirectory)build/README.md" Pack="true" PackagePath="/" />
+    <None Include="$(MSBuildThisFileDirectory)eng/README.md" Pack="true" PackagePath="/" />
     <InternalsVisibleTo Include="$(AssemblyName).Tests" />
     <InternalsVisibleTo Include="DynamicProxyGenAssembly2" />
-  </ItemGroup>
-
-  <ItemGroup Condition="'$(IsTestProject)' == 'true'">
-    <PackageReference Include="Microsoft.NET.Test.Sdk" PrivateAssets="all" />
-    <PackageReference Include="NUnit3TestAdapter" PrivateAssets="all" />
-    <PackageReference Include="coverlet.collector" PrivateAssets="all" />
-    <PackageReference Include="FluentAssertions.Analyzers" PrivateAssets="all" />
-    <PackageReference Include="NUnit.Analyzers" PrivateAssets="all" />
   </ItemGroup>
 </Project>

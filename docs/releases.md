@@ -23,7 +23,7 @@ dotnet tool install Cassy.Replay.Cli --tool-path ./artifacts/tools --source ./ar
 
 ## Check a release candidate locally
 
-The [version script](../build/release-version.sh) accepts `vMAJOR.MINOR.PATCH`
+The [version script](../eng/release-version.sh) accepts `vMAJOR.MINOR.PATCH`
 with an optional prerelease suffix. For example, `v1.2.3-rc.1` selects
 `1.2.3-rc.1` for packages and `1.2.3` for the assembly version. Build metadata
 and leading zeros in numeric identifiers are rejected.
@@ -33,7 +33,7 @@ This local example checks the version without creating a tag or publishing.
 ```bash
 (
   set -e
-  settings=$(bash build/release-version.sh v1.2.3-rc.1)
+  settings=$(bash eng/release-version.sh v1.2.3-rc.1)
   while IFS= read -r setting; do export "$setting"; done <<< "$settings"
   dotnet msbuild src/Cassy.Core/Cassy.Core.csproj -getProperty:Version
   dotnet pack src/Cassy.Replay.Cli -c Release -o ./artifacts/rc

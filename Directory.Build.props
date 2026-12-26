@@ -19,21 +19,13 @@
   </PropertyGroup>
 
   <PropertyGroup Label="Output">
+    <ArtifactsPath>$(MSBuildThisFileDirectory)artifacts</ArtifactsPath>
     <UseArtifactsOutput>true</UseArtifactsOutput>
   </PropertyGroup>
 
   <PropertyGroup Label="Debug information">
     <DebugType Condition="'$(DebugType)' == ''">embedded</DebugType>
     <PathMap Condition="'$(DebugType)' == '' AND '$(IsCIBuild)' == 'true'">$(RepositoryRoot)=sources</PathMap>
-  </PropertyGroup>
-
-  <PropertyGroup Label="Tests">
-    <IsTestProject>false</IsTestProject>
-    <IsTestProject Condition="$(MSBuildProjectName.EndsWith('Tests'))">true</IsTestProject>
-    <TargetFrameworks Condition="$(IsTestProject)">$(CassyLibraryTargetFrameworks)</TargetFrameworks>
-    <!-- The integration suites share their disposable databases across runtimes. -->
-    <TestTfmsInParallel Condition="$(IsTestProject)">false</TestTfmsInParallel>
-    <RunSettingsFilePath Condition="$(IsTestProject)">$(MSBuildThisFileDirectory)build/Tests.runsettings</RunSettingsFilePath>
   </PropertyGroup>
 
   <PropertyGroup Label="Publishing">
@@ -47,8 +39,6 @@
 
   <PropertyGroup Label="Code analysis">
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
-    <!-- Suppress ConfigureAwait requirement in test projects — NUnit handles synchronization context -->
-    <NoWarn Condition="$(IsTestProject)">$(NoWarn);VSTHRD111</NoWarn>
   </PropertyGroup>
 
   <Import Project="$(RepositoryRoot)/Version.props" />

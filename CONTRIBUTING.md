@@ -17,8 +17,8 @@ Unset `CASSY_POSTGRES` and `CASSY_REDIS` to skip those integrations.
 For a focused run, choose the project and framework you changed.
 
 ```bash
-dotnet test src/Cassy.Core.Tests -f net8.0
-dotnet test src/Cassy.Core.Tests -f net10.0
+dotnet test tests/Cassy.Core.Tests -f net8.0
+dotnet test tests/Cassy.Core.Tests -f net10.0
 ```
 
 ## Run integration tests
@@ -59,7 +59,7 @@ checks path casing against the Git index, validates heading references and parse
 Stage new files before running it so Git can see them.
 
 ```powershell
-./build/Test-Documentation.ps1
+./eng/Test-Documentation.ps1
 ```
 
 After the Release build, use Bash and curl on Linux to reproduce the CI walkthrough.
@@ -67,7 +67,7 @@ It compiles the complete programs from the README, API and custom provider guide
 It then starts the local sample on port 5080 with a fresh content root and previews its recording with both CLI runtimes.
 
 ```bash
-bash build/test-first-capture.sh
+bash eng/test-first-capture.sh
 ```
 
 ## Check a change
@@ -76,3 +76,7 @@ bash build/test-first-capture.sh
 - Update the relevant [guide](docs/README.md) alongside option, command or API changes. Use synthetic data in examples.
 - Check the [first capture](docs/getting-started.md) when changing the middleware, file provider or CLI.
 - For capture performance changes, compare [benchmark runs](docs/benchmarks.md) on the same host.
+
+## Pull requests
+
+Discuss large changes in an issue first. Branch from master and follow [AGENTS.md](AGENTS.md). Review generated changes, run `dotnet format --verify-no-changes` and describe the motivation and verification in your pull request.

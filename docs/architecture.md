@@ -64,3 +64,7 @@ automatic redirects and cookie storage.
 Library callers supplying their own `HttpClient` control its transport settings.
 
 [Extend the pipeline](custom-providers.md) · [Storage comparison](providers/README.md) · [Operations](operations.md)
+
+## Design history
+
+Record significant changes in [architecture decision records](adr/0001-record-architecture-decisions.md).

@@ -1,7 +1,7 @@
 # Cassy
 
 Cassy captures ASP.NET Core HTTP traffic and replays stored requests against an isolated target.
-See [architecture](../docs/architecture.md) for the data flow and [contributing](../CONTRIBUTING.md) for local setup.
+See [AGENTS.md](../AGENTS.md) for working rules, [architecture](../docs/architecture.md) for the data flow and [contributing](../CONTRIBUTING.md) for local setup.
 
 ## Find the change
 
@@ -26,6 +26,6 @@ dotnet test -c Release --no-build --filter "TestCategory!=Azurite"
 ```
 
 - For full integration coverage, use disposable PostgreSQL, Redis and Azurite instances as described in CONTRIBUTING.md. Tests delete data. Run the test command without the filter.
-- For middleware, file provider or CLI changes, run `bash build/test-first-capture.sh` on Linux after the Release build. Compare capture benchmarks on the same host for performance changes.
+- For middleware, file provider or CLI changes, run `bash eng/test-first-capture.sh` on Linux after the Release build. Compare capture benchmarks on the same host for performance changes.
 - Keep each commit buildable. Include regression tests and [affected guides](instructions/docs-sync.instructions.md) with behavior changes. Use a focused prefix such as `fix:`, `feat:`, `test:`, `refactor:`, `docs:` or `ci:`.
 - Report the checks run, failures and skipped coverage with reasons.

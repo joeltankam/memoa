@@ -1,6 +1,7 @@
 name: CI
 
 on:
+  workflow_dispatch:
   push:
     branches: [master]
     tags: ['v*']
@@ -27,14 +28,14 @@ jobs:
 
       - name: Check documentation links, headings and JSON examples
         shell: pwsh
-        run: ./build/Test-Documentation.ps1
+        run: ./eng/Test-Documentation.ps1
 
       - name: Validate release version selection
         run: |
-          diff -u <(printf 'CassyReleasePrefix=1.2.3\nVersionSuffix=\nIsCIBuild=true\n') <(bash build/release-version.sh v1.2.3)
-          diff -u <(printf 'CassyReleasePrefix=1.2.3\nVersionSuffix=-rc.1\nIsCIBuild=true\n') <(bash build/release-version.sh v1.2.3-rc.1)
+          diff -u <(printf 'CassyReleasePrefix=1.2.3\nVersionSuffix=\nIsCIBuild=true\n') <(bash eng/release-version.sh v1.2.3)
+          diff -u <(printf 'CassyReleasePrefix=1.2.3\nVersionSuffix=-rc.1\nIsCIBuild=true\n') <(bash eng/release-version.sh v1.2.3-rc.1)
           for invalid in v1.2 v01.2.3 v1.2.3-01 v1.2.3+build v1.2.3-rc..1; do
-            if bash build/release-version.sh "$invalid" 2>/dev/null; then exit 1; fi
+            if bash eng/release-version.sh "$invalid" 2>/dev/null; then exit 1; fi
           done
 
   build:
@@ -52,7 +53,7 @@ jobs:
 
       - name: Use the release tag for all packages
         if: startsWith(github.ref, 'refs/tags/v')
-        run: bash build/release-version.sh "$GITHUB_REF_NAME" >> "$GITHUB_ENV"
+        run: bash eng/release-version.sh "$GITHUB_REF_NAME" >> "$GITHUB_ENV"
 
       - run: dotnet restore
       - run: dotnet build -c Release --no-restore
@@ -77,7 +78,7 @@ jobs:
           retention-days: 7
 
       - name: Compile the documentation examples and verify the first capture
-        run: bash build/test-first-capture.sh
+        run: bash eng/test-first-capture.sh
 
   test:
     needs: build
@@ -142,8 +143,8 @@ jobs:
 
       - name: Summarize coverage
         run: |
-          dotnet tool install --global dotnet-reportgenerator-globaltool
-          reportgenerator -reports:"./test-results/**/coverage.cobertura.xml" -targetdir:"./coverage-report" -reporttypes:"Cobertura;MarkdownSummaryGithub"
+          dotnet tool restore
+          dotnet tool run reportgenerator -reports:"./test-results/**/coverage.cobertura.xml" -targetdir:"./coverage-report" -reporttypes:"Cobertura;MarkdownSummaryGithub"
           cat ./coverage-report/SummaryGithub.md >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v6

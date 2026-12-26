@@ -41,3 +41,4 @@ The guides describe `master`. Libraries and the replay CLI support .NET 8 and .N
 - [Custom provider guide](custom-providers.md) shows how to write a destination and expose it for replay.
 - [Benchmark report](benchmarks.md) measures capture overhead and recovery after a provider stalls.
 - [Contributing](../CONTRIBUTING.md) covers builds and tests. [Release guide](releases.md) covers packaging and version checks.
+- [Architecture decisions](adr/0001-record-architecture-decisions.md) explains how to record significant design choices.

@@ -1,5 +1,6 @@
 {
   "recommendations": [
+    "ms-dotnettools.csdevkit",
     "bierner.markdown-preview-github-styles",
     "streetsidesoftware.code-spell-checker",
     "hediet.vscode-drawio",
