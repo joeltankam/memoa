@@ -1,0 +1,44 @@
+<Solution>
+  <Folder Name="/benchmarks/">
+    <Project Path="benchmarks/Cassy.Benchmarks/Cassy.Benchmarks.csproj" />
+  </Folder>
+  <Folder Name="/samples/">
+    <Project Path="samples/Cassy.Sample.Local/Cassy.Sample.Local.csproj" />
+    <Project Path="samples/Cassy.Sample.Api/Cassy.Sample.Api.csproj" />
+    <Project Path="samples/Cassy.Sample.Replay/Cassy.Sample.Replay.csproj" />
+    <Project Path="samples/Cassy.Sample.Serilog/Cassy.Sample.Serilog.csproj" />
+  </Folder>
+  <Folder Name="/Solution Items/">
+    <File Path=".editorconfig" />
+    <File Path="Directory.Build.props" />
+    <File Path="Directory.Build.targets" />
+    <File Path="Directory.Packages.props" />
+    <File Path="global.json" />
+    <File Path="NuGet.config" />
+    <File Path="README.md" />
+    <File Path="Version.props" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="src/Cassy.Core.Tests/Cassy.Core.Tests.csproj" />
+    <Project Path="src/Cassy.Core/Cassy.Core.csproj" />
+    <Project Path="src/Cassy.Replay.Api.Tests/Cassy.Replay.Api.Tests.csproj" />
+    <Project Path="src/Cassy.Replay.Api/Cassy.Replay.Api.csproj" />
+    <Project Path="src/Cassy.Replay.Cli.Tests/Cassy.Replay.Cli.Tests.csproj" />
+    <Project Path="src/Cassy.Replay.Cli/Cassy.Replay.Cli.csproj" />
+    <Project Path="src/Cassy.Replay.Core.Tests/Cassy.Replay.Core.Tests.csproj" />
+    <Project Path="src/Cassy.Replay.Core/Cassy.Replay.Core.csproj" />
+    <Project Path="src/Cassy.Providers.AmazonS3.Tests/Cassy.Providers.AmazonS3.Tests.csproj" />
+    <Project Path="src/Cassy.Providers.AmazonS3/Cassy.Providers.AmazonS3.csproj" />
+    <Project Path="src/Cassy.Providers.AzureBlobStorage.Tests/Cassy.Providers.AzureBlobStorage.Tests.csproj" />
+    <Project Path="src/Cassy.Providers.AzureBlobStorage/Cassy.Providers.AzureBlobStorage.csproj" />
+    <Project Path="src/Cassy.Providers.File.Tests/Cassy.Providers.File.Tests.csproj" />
+    <Project Path="src/Cassy.Providers.File/Cassy.Providers.File.csproj" />
+    <Project Path="src/Cassy.Providers.Redis.Tests/Cassy.Providers.Redis.Tests.csproj" />
+    <Project Path="src/Cassy.Providers.Redis/Cassy.Providers.Redis.csproj" />
+    <Project Path="src/Cassy.Providers.PostgreSql/Cassy.Providers.PostgreSql.csproj" />
+    <Project Path="src/Cassy.Providers.Sqlite/Cassy.Providers.Sqlite.csproj" />
+    <Project Path="src/Cassy.Providers.Sql.Tests/Cassy.Providers.Sql.Tests.csproj" />
+    <Project Path="src/Cassy.Providers.Serilog/Cassy.Providers.Serilog.csproj" />
+    <Project Path="src/Cassy.Providers.Serilog.Tests/Cassy.Providers.Serilog.Tests.csproj" />
+  </Folder>
+</Solution>

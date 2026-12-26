@@ -17,19 +17,19 @@ Keep credentials, personal data and full recording contents out of logs and issu
 
 1. **Check the request.** In the [local sample](getting-started.md), `GET /hello` is recorded and `GET /health` is excluded.
    Check the method, full path and [glob syntax](filtering.md#glob-syntax). Set the sampling rate to `1` for a controlled local test.
-2. **Check registration.** Register a destination through `WriteTo` and call `UseMemoa()` before the endpoint.
+2. **Check registration.** Register a destination through `WriteTo` and call `UseCassy()` before the endpoint.
    An exception that escapes the downstream pipeline prevents submission.
-3. **Check delivery.** Compare `memoa.requests.captured` with `memoa.requests.written` and `memoa.requests.failed`.
+3. **Check delivery.** Compare `cassy.requests.captured` with `cassy.requests.written` and `cassy.requests.failed`.
    Background writes can finish after the response. A disabled middleware bypasses the counters.
 4. **Check the source.** Verify the directory, account, database or stream. Use an absolute path for files if the app and CLI
    have different working directories. Remove time and path filters for one bounded preview.
 
 ```bash
-memoa-replay preview file -d ./captures --take 1
+cassy-replay preview file -d ./captures --take 1
 ```
 
 The CLI reports a missing directory as an error. An existing empty directory can return a successful preview with zero matches.
-The local sample uses `samples/Memoa.Sample.Local/captures` when started from its project.
+The local sample uses `samples/Cassy.Sample.Local/captures` when started from its project.
 
 ## Missing fields
 
@@ -43,7 +43,7 @@ The local sample uses `samples/Memoa.Sample.Local/captures` when started from it
 ## Drops and duplicates
 
 Use the [drop reason](observability.md#read-the-metrics) to separate a full queue from an enqueue timeout or shutdown.
-Check sink write latency and retries before increasing workers. The [recovery checklist](operations.md#diagnose-slow-or-failed-writes)
+Check provider write latency and retries before increasing workers. The [recovery checklist](operations.md#diagnose-slow-or-failed-writes)
 explains how to verify that storage has caught up.
 
 A write can succeed before the client times out. Repeated IDs may be retries. `--deduplicate` keeps the first occurrence within one
@@ -57,7 +57,7 @@ selection. It cannot prevent duplicate side effects across jobs. See [retry beha
 | `--compare-status` fails in preview | Check for a recorded response. The basic file sample does not capture status. |
 | An HTTP 500 counts as success | Enable [status comparison](replay-cli.md#compare-deployments) to flag a difference from the recorded status. |
 | The target returns 401 | Configure test credentials. Recorded authorization and cookies are stripped during replay. |
-| The target returns a redirect | Inspect the target origin. Memoa's CLI and API do not follow redirects. |
+| The target returns a redirect | Inspect the target origin. Cassy's CLI and API do not follow redirects. |
 
 ## Replay API errors
 

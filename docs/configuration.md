@@ -11,14 +11,14 @@ route values and query strings. To collect only metadata for a single route, use
 
 ### Programmatic configuration
 
-Call `AddMemoa` before `Build()`. Register a destination with `WriteTo`, then call `app.UseMemoa()` before the endpoints.
+Call `AddCassy` before `Build()`. Register a destination with `WriteTo`, then call `app.UseCassy()` before the endpoints.
 For the complete setup, see [Add capture to your app](../README.md#add-capture-to-your-app).
 
 ```csharp
-using Memoa;
-using Memoa.Sinks.File;
+using Cassy;
+using Cassy.Providers.File;
 
-builder.Services.AddMemoa(options =>
+builder.Services.AddCassy(options =>
 {
     options.Filters.PathIncludePatterns = ["/orders"];
     options.Filters.Methods = ["GET"];
@@ -32,19 +32,27 @@ builder.Services.AddMemoa(options =>
 
 ### Configuration binding
 
-For the same policy in `appsettings.json`, bind the `Memoa` section instead.
-Configuration supplies options. Register the [sink](sinks/README.md) separately, even when using configuration.
+For the same policy in `appsettings.json`, bind the `Cassy` section instead.
+Configuration supplies options. Register the [provider](providers/README.md) separately, even when using configuration.
 
 ```csharp
-builder.Services.AddMemoa(builder.Configuration.GetSection("Memoa"))
+builder.Services.AddCassy(builder.Configuration.GetSection("Cassy"))
     .WriteTo.FileSystem("./captures");
+```
+
+When you bind the `Cassy` section, `WriteTo.Configuration` exposes its `Providers` subsection.
+To load file settings from `Cassy:Providers:File`, pass that section to the provider explicitly.
+
+```csharp
+var cassy = builder.Services.AddCassy(builder.Configuration.GetSection("Cassy"));
+cassy.WriteTo.FileSystem(cassy.WriteTo.Configuration!.GetSection("File"));
 ```
 
 ## Example configuration
 
 ```json
 {
-  "Memoa": {
+  "Cassy": {
     "CorrelationIdHeader": "",
     "Filters": {
       "PathIncludePatterns": ["/orders"],
@@ -61,14 +69,14 @@ builder.Services.AddMemoa(builder.Configuration.GetSection("Memoa"))
 ```
 
 Use `appsettings.Development.json` for local changes. With the default ASP.NET Core configuration providers,
-`Memoa__Enabled=false` disables capture and `Memoa__Sampling__Rate=0.1` samples about one in ten matching requests.
+`Cassy__Enabled=false` disables capture and `Cassy__Sampling__Rate=0.1` samples about one in ten matching requests.
 These overrides apply when binding configuration.
 
 ## Options reference
 
 ### General settings
 
-Set these on `MemoaOptions` or in the root `Memoa` configuration section.
+Set these on `CassyOptions` or in the root `Cassy` configuration section.
 
 | Property | Type | Default | Description |
 |----------|------|---------|-------------|
@@ -77,7 +85,7 @@ Set these on `MemoaOptions` or in the root `Memoa` configuration section.
 
 ### Capture fields
 
-Configure these under `Memoa:Capture`.
+Configure these under `Cassy:Capture`.
 
 | Property | Type | Default | Description |
 |----------|------|---------|-------------|
@@ -99,7 +107,7 @@ Configure these under `Memoa:Capture`.
 
 ### Default exclusions
 
-Memoa excludes `Authorization`, `Cookie`, `Set-Cookie`, `Proxy-Authorization` and `X-Api-Key` headers by default.
+Cassy excludes `Authorization`, `Cookie`, `Set-Cookie`, `Proxy-Authorization` and `X-Api-Key` headers by default.
 The default query exclusions are `access_token`, `refresh_token`, `id_token`, `token`, `api_key`, `apikey`, `api-key`,
 `client_secret`, `password`, `sig` and `signature`. Matching ignores case and applies to all occurrences of a decoded name.
 
@@ -122,7 +130,7 @@ Use `JsonPropertyDenyList` to remove selected values from stored copies of
 UTF-8 JSON requests and responses. The empty default disables JSON inspection.
 
 ```csharp
-builder.Services.AddMemoa(options =>
+builder.Services.AddCassy(options =>
 {
     options.Capture.JsonPropertyDenyList = ["password", "access_token", "paymentCard"];
     options.Capture.IncludeResponse = true;
@@ -138,7 +146,7 @@ matching value is an object or array the whole value becomes `null`.
 
 The filter runs on declared `/json` and `+json` media types before binary
 classification. If a body is truncated, cannot be parsed or would exceed its
-size limit after filtering, Memoa retains metadata without the body content.
+size limit after filtering, Cassy retains metadata without the body content.
 `RecordedBody.Redacted` marks modified or suppressed bodies. Replay rejects
 redacted request bodies to avoid sending altered data. A redacted response
 does not prevent status comparison.
@@ -149,7 +157,7 @@ type cannot be trusted, exclude the entire body with `BodyExcludePathPatterns`.
 
 ### Route filters
 
-Configure these under `Memoa:Filters`. See [glob examples](filtering.md#glob-syntax).
+Configure these under `Cassy:Filters`. See [glob examples](filtering.md#glob-syntax).
 
 | Property | Type | Default | Description |
 |----------|------|---------|-------------|
@@ -159,7 +167,7 @@ Configure these under `Memoa:Filters`. See [glob examples](filtering.md#glob-syn
 
 ### Delivery options
 
-Configure these under `Memoa:Pipeline`. See [queue and retry behavior](pipeline.md).
+Configure these under `Cassy:Pipeline`. See [queue and retry behavior](pipeline.md).
 
 | Property | Type | Default | Description |
 |----------|------|---------|-------------|
@@ -167,14 +175,14 @@ Configure these under `Memoa:Pipeline`. See [queue and retry behavior](pipeline.
 | `ChannelCapacity` | `int` | `1024` | Bounded capacity of the background channel |
 | `FullMode` | `ChannelFullMode` | `DropWrite` | Choose `Wait`, `DropOldest`, `DropWrite` |
 | `EnqueueTimeout` | `TimeSpan?` | `null` | Maximum wait on a full queue in `Wait` mode, from zero to 2,147,483,647 ms |
-| `WorkerCount` | `int` | `1` | Number of background workers writing to sinks |
-| `MaxSinkRetries` | `int` | `0` | Additional background attempts per sink (0–10) |
-| `ShouldRetry` | delegate | `null` | Optional per-sink exception classifier, configured in code |
+| `WorkerCount` | `int` | `1` | Number of background workers writing to providers |
+| `MaxProviderRetries` | `int` | `0` | Additional background attempts per provider (0–10) |
+| `ShouldRetry` | delegate | `null` | Optional per-provider exception classifier, configured in code |
 | `ShutdownTimeout` | `TimeSpan` | `30s` | Max time to drain the channel on app shutdown |
 
 ### Sampling
 
-Configure the rate under `Memoa:Sampling`.
+Configure the rate under `Cassy:Sampling`.
 
 | Property | Type | Default | Description |
 |----------|------|---------|-------------|

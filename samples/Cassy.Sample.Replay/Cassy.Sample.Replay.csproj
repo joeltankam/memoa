@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>$(CassyAppTargetFramework)</TargetFramework>
+    <IsPublishable>true</IsPublishable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Cassy.Replay.Api\Cassy.Replay.Api.csproj" />
+    <ProjectReference Include="..\..\src\Cassy.Providers.File\Cassy.Providers.File.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -13,7 +13,7 @@ $Guides = @{}
 $Problems = [System.Collections.Generic.List[string]]::new()
 foreach ($Path in $Paths) {
     [void]$Tracked.Add($Path)
-    if ($Path -match '^(README|CHANGELOG|CONTRIBUTING|docs/.+|deploy/demo/README)\.md$') {
+    if ($Path -match '^(README|CONTRIBUTING|docs/.+|deploy/demo/README)\.md$') {
         $Markdown = Get-Content -LiteralPath (Join-Path $Root $Path) -Encoding UTF8 -Raw
         foreach ($Block in [regex]::Matches($Markdown, '(?ms)^```json\r?\n(.*?)^```\s*$')) {
             try {

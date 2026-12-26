@@ -6,9 +6,9 @@ Run from the repository root with .NET 10. Use a Release build outside the debug
 For comparable results, disable tiered compilation for the benchmark process.
 
 ```bash
-dotnet build benchmarks/Memoa.Benchmarks -c Release
+dotnet build benchmarks/Cassy.Benchmarks -c Release
 for trial in 1 2 3; do
-  DOTNET_TieredCompilation=0 dotnet artifacts/bin/Memoa.Benchmarks/release/Memoa.Benchmarks.dll 20000
+  DOTNET_TieredCompilation=0 dotnet artifacts/bin/Cassy.Benchmarks/release/Cassy.Benchmarks.dll 20000
 done
 ```
 
@@ -19,16 +19,16 @@ with `dotnet`. The argument is the sample count per case. The minimum is 1,000.
 
 Each case starts with 2,000 warm-up requests in a separate pipeline. One producer
 creates a fresh ASP.NET Core context for each POST to `/orders`, with a seekable
-1,024-byte JSON body and a no-op endpoint. The in-memory sink counts writes.
+1,024-byte JSON body and a no-op endpoint. The in-memory provider counts writes.
 Background cases have one worker and 256 queue slots.
 
 | Case | What it measures |
 | --- | --- |
-| Baseline | Context setup and endpoint without Memoa |
+| Baseline | Context setup and endpoint without Cassy |
 | Metadata | Inline capture with request body capture off |
-| Inline | Capture including body, awaiting the sink |
+| Inline | Capture including body, awaiting the provider |
 | Background | Capture including body, waiting for queue space when necessary |
-| Stalled | Background capture with DropWrite while the sink waits on a gate |
+| Stalled | Background capture with DropWrite while the provider waits on a gate |
 
 Submission throughput and nearest-rank p50 and p99 include context creation and
 middleware completion. Drain time runs from the last submission through hosted
@@ -69,7 +69,7 @@ Inline allocation fell by 92.1% for this payload. The old path allocated an
 bytes twice. Inline p99 varied from 29.38 to 43.52 µs before and 18.58 to
 31.69 µs after. Timing is sensitive to host load.
 
-Healthy sinks delivered all 20,000 captures per trial. Each stalled run
+Healthy providers delivered all 20,000 captures per trial. Each stalled run
 delivered 257 after release and counted 19,743 drops. The optimized stalled
 case drained in 0.24–0.46 ms. This illustrates the configured loss policy
 under complete blockage. It does not predict outage loss at a particular
@@ -80,7 +80,7 @@ production arrival rate.
 A second comparison used the same request size and workload on .NET 10.0.16, Linux x64 and 16 logical CPUs.
 Each value below is the median managed allocation in bytes per submission across three separate runs of 20,000 submissions per case.
 
-| Scenario | [Before](https://github.com/joeltankam/memoa/commit/8abe56b) | [After](https://github.com/joeltankam/memoa/commit/d1cae07) |
+| Scenario | [Before](https://github.com/joeltankam/Cassy/commit/8abe56b) | [After](https://github.com/joeltankam/Cassy/commit/d1cae07) |
 | --- | ---: | ---: |
 | No middleware | 1,392 | 1,392 |
 | Metadata only | 2,736 | 2,624 |
@@ -88,6 +88,6 @@ Each value below is the median managed allocation in bytes per submission across
 | Background | 6,543 | 6,431 |
 | Stalled | 6,448 | 6,407 |
 
-Inline capture allocated 112 fewer bytes per submission. Each healthy sink delivered all 20,000 recordings.
+Inline capture allocated 112 fewer bytes per submission. Each healthy provider delivered all 20,000 recordings.
 Each stalled run delivered 257 and reported 19,743 drops. The configured queue held 256 records, with one more in flight.
-Use these results to compare the two revisions under this workload. Production sizing requires measurements with your sink and concurrency.
+Use these results to compare the two revisions under this workload. Production sizing requires measurements with your provider and concurrency.

@@ -1,4 +1,4 @@
-# Memoa on a local Kubernetes cluster
+# Cassy on a local Kubernetes cluster
 
 Run the file sample with one background worker and Prometheus metrics. Use a
 disposable development cluster and synthetic requests. The Service stays inside
@@ -10,20 +10,20 @@ From the repository root with .NET 10, Docker and kubectl installed, publish
 to an empty directory and build the image from the published output.
 
 ```bash
-dotnet publish samples/Memoa.Sample.Local -c Release -o artifacts/demo
-docker build -t memoa-demo:local -f deploy/demo/Dockerfile artifacts/demo
+dotnet publish samples/Cassy.Sample.Local -c Release -o artifacts/demo
+docker build -t cassy-demo:local -f deploy/demo/Dockerfile artifacts/demo
 kubectl kustomize deploy/demo
 ```
 
 Make the image available to the cluster. For example, run
-`kind load docker-image memoa-demo:local` for a default kind cluster.
+`kind load docker-image cassy-demo:local` for a default kind cluster.
 Check your kubectl context before applying the manifests.
 
 ```bash
-kubectl create namespace memoa-demo
-kubectl -n memoa-demo apply -k deploy/demo
-kubectl -n memoa-demo rollout status deployment/memoa-demo
-kubectl -n memoa-demo port-forward service/memoa-demo 5080:8080
+kubectl create namespace cassy-demo
+kubectl -n cassy-demo apply -k deploy/demo
+kubectl -n cassy-demo rollout status deployment/cassy-demo
+kubectl -n cassy-demo port-forward service/cassy-demo 5080:8080
 ```
 
 ## Observe delivery
@@ -42,14 +42,14 @@ Captures use a 64 MiB ephemeral volume. Deleting the pod removes its recordings.
 ## Dashboard
 
 The manifest adds Prometheus pod annotations. If your installation ignores
-them, configure a scrape job for `memoa-demo.memoa-demo.svc:8080/metrics`.
+them, configure a scrape job for `cassy-demo.cassy-demo.svc:8080/metrics`.
 Use a 15-second scrape interval. Import [the dashboard](grafana.json) in
 Grafana and select the Prometheus data source. Rate panels require multiple
 scrapes. Zero-event series can be absent until the first matching event.
 
-The dashboard aggregates Memoa instances in the selected data source. Use
+The dashboard aggregates Cassy instances in the selected data source. Use
 a dedicated development data source or add your own namespace and job labels.
-For this single-sink sample, sustained gaps between capture and write rates
+For this single-provider sample, sustained gaps between capture and write rates
 can indicate backlog, drops or storage failures. The duration panel includes
 retry time for successful writes.
 
@@ -58,5 +58,5 @@ retry time for successful writes.
 Stop port forwarding and remove the demo resources.
 
 ```bash
-kubectl -n memoa-demo delete -k deploy/demo
+kubectl -n cassy-demo delete -k deploy/demo
 ```

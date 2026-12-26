@@ -6,7 +6,7 @@ Choose routes and methods before sampling. The following example records roughly
 It skips private routes entirely and omits bodies on payment routes.
 
 ```csharp
-builder.Services.AddMemoa(options =>
+builder.Services.AddCassy(options =>
 {
     options.Filters.PathIncludePatterns = ["/api/orders/**"];
     options.Filters.PathExcludePatterns.Add("/api/orders/private/**");
@@ -29,7 +29,7 @@ builder.Services.AddMemoa(options =>
 
 Empty method and path include lists in code allow all methods or paths.
 To disable capture, set `Enabled` to false. Filtering by response status
-belongs in a [custom sink](custom-sinks.md).
+belongs in a [custom provider](custom-providers.md).
 
 ## Glob syntax
 

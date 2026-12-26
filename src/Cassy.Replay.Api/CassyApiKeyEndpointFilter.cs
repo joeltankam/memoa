@@ -1,0 +1,29 @@
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Cassy.Replay.Api;
+
+/// <summary>
+/// Endpoint filter that validates the API key header on replay endpoints.
+/// </summary>
+internal sealed class CassyApiKeyEndpointFilter : IEndpointFilter
+{
+    public async ValueTask<object?> InvokeAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
+    {
+        var options = context.HttpContext.RequestServices.GetRequiredService<CassyReplayApiOptions>();
+
+        if (string.IsNullOrEmpty(options.ApiKey))
+        {
+            return await next(context).ConfigureAwait(false);
+        }
+
+        var headerName = options.ApiKeyHeaderName;
+        if (!context.HttpContext.Request.Headers.TryGetValue(headerName, out var providedKey) ||
+            !string.Equals(providedKey, options.ApiKey, StringComparison.Ordinal))
+        {
+            return Results.Unauthorized();
+        }
+
+        return await next(context).ConfigureAwait(false);
+    }
+}

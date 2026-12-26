@@ -2,7 +2,7 @@ using System.Data.Common;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 
-namespace Memoa.Sinks.Internal;
+namespace Cassy.Providers.Internal;
 
 // Both providers support this SQL subset. Keep the serialized recording as the
 // source of truth and index UTC ticks for range scans and deterministic ordering.
@@ -24,7 +24,7 @@ internal sealed class RecordingStore(Func<DbConnection> connect, bool createTabl
 
         using var command = connection.CreateCommand();
         command.CommandText = """
-            INSERT INTO memoa_requests (id, captured_ticks, payload)
+            INSERT INTO cassy_requests (id, captured_ticks, payload)
             VALUES (@id, @ticks, @payload)
             ON CONFLICT (id) DO NOTHING
             """;
@@ -42,12 +42,12 @@ internal sealed class RecordingStore(Func<DbConnection> connect, bool createTabl
             if (_ready) return;
             using var command = connection.CreateCommand();
             command.CommandText = """
-                CREATE TABLE IF NOT EXISTS memoa_requests (
+                CREATE TABLE IF NOT EXISTS cassy_requests (
                     id TEXT PRIMARY KEY,
                     captured_ticks BIGINT NOT NULL,
                     payload TEXT NOT NULL
                 );
-                CREATE INDEX IF NOT EXISTS ix_memoa_requests_time ON memoa_requests (captured_ticks, id);
+                CREATE INDEX IF NOT EXISTS ix_cassy_requests_time ON cassy_requests (captured_ticks, id);
                 """;
             await command.ExecuteNonQueryAsync(token).ConfigureAwait(false);
             _ready = true;
@@ -68,7 +68,7 @@ internal sealed class RecordingStore(Func<DbConnection> connect, bool createTabl
         await connection.OpenAsync(token).ConfigureAwait(false);
         using var command = connection.CreateCommand();
         command.CommandText = """
-            SELECT payload FROM memoa_requests
+            SELECT payload FROM cassy_requests
             WHERE captured_ticks BETWEEN @start AND @end
             ORDER BY captured_ticks, id
             """;
@@ -93,7 +93,7 @@ internal sealed class RecordingStore(Func<DbConnection> connect, bool createTabl
         // One statement per batch. Do not fetch payloads, create the schema or
         // hold a transaction open between a preview and a later deletion.
         const string candidates = """
-            SELECT id FROM memoa_requests
+            SELECT id FROM cassy_requests
             WHERE captured_ticks < @before
             ORDER BY captured_ticks, id
             LIMIT @limit
@@ -109,7 +109,7 @@ internal sealed class RecordingStore(Func<DbConnection> connect, bool createTabl
             return Convert.ToInt32(await command.ExecuteScalarAsync(token).ConfigureAwait(false));
         }
 
-        command.CommandText = $"DELETE FROM memoa_requests WHERE captured_ticks < @before AND id IN ({candidates})";
+        command.CommandText = $"DELETE FROM cassy_requests WHERE captured_ticks < @before AND id IN ({candidates})";
         return await command.ExecuteNonQueryAsync(token).ConfigureAwait(false);
     }
 

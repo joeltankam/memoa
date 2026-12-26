@@ -1,6 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 
-namespace Memoa.Replay;
+namespace Cassy.Replay;
 
 /// <summary>Destination rules shared by the CLI and the hosted replay API.</summary>
 internal static class ReplayHttp

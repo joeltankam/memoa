@@ -1,4 +1,4 @@
-# Operate Memoa
+# Operate Cassy
 
 [Documentation](README.md) / [Replay and operations](README.md#replay-and-operations)
 
@@ -17,20 +17,20 @@
 
 ## Set a retention policy
 
-Memoa does not run a background deletion service. Select a retention period
+Cassy does not run a background deletion service. Select a retention period
 with the owner of the recorded data and apply it at the destination.
 
 | Backend | Control | Check |
 | --- | --- | --- |
 | File | Rotate closed date partitions outside the web root | Confirm the oldest retained file and available disk space |
 | S3 and Azure | Expire objects under a dedicated prefix | Include older versions and soft-deleted copies in the policy |
-| SQLite and PostgreSQL | [Prune one indexed batch](sinks/sql.md#expire-old-recordings) | Preview the row count for a UTC cutoff and test batches on a copy |
+| SQLite and PostgreSQL | [Prune one indexed batch](providers/sql.md#expire-old-recordings) | Preview the row count for a UTC cutoff and test batches on a copy |
 | Redis | Set `MaxLength` | Monitor stream length and memory. Approximate trimming allows overshoot |
 | Serilog | Configure log and export retention | Check downstream log stores and access rules |
 
 ## Diagnose slow or failed writes
 
-- **Depth rises and drops start.** Compare per-sink write durations with the
+- **Depth rises and drops start.** Compare per-provider write durations with the
   arrival rate. Reduce sampling or recorded body limits while investigating.
   Adding workers helps only if the destination has capacity.
 - **Retries rise.** Check storage latency, network errors and timeouts. Enabling
@@ -38,7 +38,7 @@ with the owner of the recorded data and apply it at the destination.
   produce duplicates. Review [pipeline behavior](pipeline.md).
 - **Writes recover.** Verify that depth returns to baseline, successful writes
   resume and losses stop growing. Compare IDs in the destination. A drained
-  queue cannot recover dropped records. See the [stalled sink experiment](benchmarks.md).
+  queue cannot recover dropped records. See the [stalled provider experiment](benchmarks.md).
 
 Track [metrics and traces](observability.md) in the application or try the
 [Prometheus and Grafana demo](../deploy/demo/README.md).

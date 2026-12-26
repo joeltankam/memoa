@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFrameworks>$(CassyLibraryTargetFrameworks)</TargetFrameworks>
+    <IsPackable>true</IsPackable>
+    <Description>Redis provider for Cassy HTTP request capture middleware.</Description>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="StackExchange.Redis" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Cassy.Core\Cassy.Core.csproj" />
+    <Compile Include="../Shared/ProviderClient.cs" Link="Internal/ProviderClient.cs" />
+  </ItemGroup>
+
+</Project>

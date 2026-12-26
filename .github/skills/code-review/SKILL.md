@@ -29,7 +29,7 @@ Use this skill to evaluate code changes with high signal and low noise.
 - Security: input validation, auth boundaries, secret handling, unsafe assumptions.
 - Performance: obvious regressions, repeated expensive work, unbounded growth.
 - Maintainability: unnecessary complexity, duplication, unclear ownership, brittle abstractions.
-- Compatibility: breaking behavior or API changes and migration impact.
+- Compatibility: check how API or behavior changes affect callers.
 - Tests: coverage of happy path, edge cases, and newly introduced failure modes.
 
 ## Feedback Quality Bar

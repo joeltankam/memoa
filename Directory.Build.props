@@ -11,8 +11,8 @@
 
   <PropertyGroup Label="Compilation">
     <!-- Libraries declare TargetFrameworks. Setting TargetFramework here would disable their outer builds. -->
-    <MemoaAppTargetFramework>net10.0</MemoaAppTargetFramework>
-    <MemoaLibraryTargetFrameworks>net8.0;net10.0</MemoaLibraryTargetFrameworks>
+    <CassyAppTargetFramework>net10.0</CassyAppTargetFramework>
+    <CassyLibraryTargetFrameworks>net8.0;net10.0</CassyLibraryTargetFrameworks>
     <LangVersion>latest</LangVersion>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
@@ -30,7 +30,7 @@
   <PropertyGroup Label="Tests">
     <IsTestProject>false</IsTestProject>
     <IsTestProject Condition="$(MSBuildProjectName.EndsWith('Tests'))">true</IsTestProject>
-    <TargetFrameworks Condition="$(IsTestProject)">$(MemoaLibraryTargetFrameworks)</TargetFrameworks>
+    <TargetFrameworks Condition="$(IsTestProject)">$(CassyLibraryTargetFrameworks)</TargetFrameworks>
     <!-- The integration suites share their disposable databases across runtimes. -->
     <TestTfmsInParallel Condition="$(IsTestProject)">false</TestTfmsInParallel>
     <RunSettingsFilePath Condition="$(IsTestProject)">$(RepositoryRoot)\build\Config\Tests.runsettings</RunSettingsFilePath>

@@ -25,15 +25,15 @@ jobs:
     timeout-minutes: 20
 
     env:
-      MEMOA_POSTGRES: "Host=127.0.0.1;Database=memoa;Username=postgres;Password=memoa_local_test"
-      MEMOA_REDIS: "127.0.0.1"
+      CASSY_POSTGRES: "Host=127.0.0.1;Database=cassy;Username=postgres;Password=cassy_local_test"
+      CASSY_REDIS: "127.0.0.1"
 
     services:
       postgres:
         image: postgres:17-alpine
         env:
-          POSTGRES_DB: memoa
-          POSTGRES_PASSWORD: memoa_local_test
+          POSTGRES_DB: cassy
+          POSTGRES_PASSWORD: cassy_local_test
         ports: ["5432:5432"]
         options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
       redis:
@@ -68,8 +68,8 @@ jobs:
 
       - name: Validate release version selection
         run: |
-          diff -u <(printf 'MemoaReleasePrefix=1.2.3\nVersionSuffix=\nIsCIBuild=true\n') <(bash build/release-version.sh v1.2.3)
-          diff -u <(printf 'MemoaReleasePrefix=1.2.3\nVersionSuffix=-rc.1\nIsCIBuild=true\n') <(bash build/release-version.sh v1.2.3-rc.1)
+          diff -u <(printf 'CassyReleasePrefix=1.2.3\nVersionSuffix=\nIsCIBuild=true\n') <(bash build/release-version.sh v1.2.3)
+          diff -u <(printf 'CassyReleasePrefix=1.2.3\nVersionSuffix=-rc.1\nIsCIBuild=true\n') <(bash build/release-version.sh v1.2.3-rc.1)
           for invalid in v1.2 v01.2.3 v1.2.3-01 v1.2.3+build v1.2.3-rc..1; do
             if bash build/release-version.sh "$invalid" 2>/dev/null; then exit 1; fi
           done
@@ -130,20 +130,20 @@ jobs:
             entries=$(unzip -Z1 "${packages[0]}")
             for tfm in net8.0 net10.0; do
               folder="lib/$tfm"
-              if [[ "$name" == Memoa.Replay.Cli ]]; then folder="tools/$tfm/any"; fi
+              if [[ "$name" == Cassy.Replay.Cli ]]; then folder="tools/$tfm/any"; fi
               grep -Fx "$folder/$name.dll" <<< "$entries" || { echo "Missing $tfm in $name"; exit 1; }
             done
           done
 
       - name: Verify packaged replay CLI
         run: |
-          unzip -q ./nupkgs/Memoa.Replay.Cli.*.nupkg -d "$RUNNER_TEMP/memoa-cli"
+          unzip -q ./nupkgs/Cassy.Replay.Cli.*.nupkg -d "$RUNNER_TEMP/cassy-cli"
           mkdir "$RUNNER_TEMP/recordings"
           cat > "$RUNNER_TEMP/recordings/hello.json" <<'JSON'
           {"id":"aef6b450-69d9-4c33-9dc1-e7a9a7ae383d","capturedAtUtc":"2025-01-01T00:00:00Z","method":"GET","scheme":"https","host":"example.invalid","path":"/hello","protocol":"HTTP/2","response":{"statusCode":200,"elapsedMs":1}}
           JSON
           for tfm in net8.0 net10.0; do
-            tool="$RUNNER_TEMP/memoa-cli/tools/$tfm/any/Memoa.Replay.Cli.dll"
+            tool="$RUNNER_TEMP/cassy-cli/tools/$tfm/any/Cassy.Replay.Cli.dll"
             dotnet "$tool" --help
             dotnet "$tool" preview file -d "$RUNNER_TEMP/recordings" --compare-status --take 1 > "$RUNNER_TEMP/preview.txt"
             grep -Fx '[PREVIEW] GET /hello' "$RUNNER_TEMP/preview.txt"

@@ -1,10 +1,10 @@
 {
-  "title": "Memoa · Capture and delivery",
-  "uid": "memoa-capture",
+  "title": "Cassy · Capture and delivery",
+  "uid": "cassy-capture",
   "schemaVersion": 39,
   "version": 1,
   "tags": [
-    "memoa"
+    "cassy"
   ],
   "timezone": "browser",
   "time": {
@@ -45,7 +45,7 @@
             "uid": "${prometheus}"
           },
           "refId": "A",
-          "expr": "sum(rate(memoa_requests_captured_total[5m]))",
+          "expr": "sum(rate(cassy_requests_captured_total[5m]))",
           "legendFormat": "Captured",
           "range": true
         },
@@ -55,7 +55,7 @@
             "uid": "${prometheus}"
           },
           "refId": "B",
-          "expr": "sum(rate(memoa_requests_written_total[5m]))",
+          "expr": "sum(rate(cassy_requests_written_total[5m]))",
           "legendFormat": "Written",
           "range": true
         }
@@ -104,7 +104,7 @@
             "uid": "${prometheus}"
           },
           "refId": "A",
-          "expr": "sum(memoa_channel_queue_size)",
+          "expr": "sum(cassy_channel_queue_size)",
           "legendFormat": "Waiting",
           "range": true
         }
@@ -153,8 +153,8 @@
             "uid": "${prometheus}"
           },
           "refId": "A",
-          "expr": "sum by (memoa_drop_reason) (rate(memoa_requests_dropped_total[5m]))",
-          "legendFormat": "{{memoa_drop_reason}}",
+          "expr": "sum by (cassy_drop_reason) (rate(cassy_requests_dropped_total[5m]))",
+          "legendFormat": "{{cassy_drop_reason}}",
           "range": true
         }
       ],
@@ -184,7 +184,7 @@
     {
       "id": 4,
       "type": "timeseries",
-      "title": "Sink errors and retries",
+      "title": "Provider errors and retries",
       "datasource": {
         "type": "prometheus",
         "uid": "${prometheus}"
@@ -202,7 +202,7 @@
             "uid": "${prometheus}"
           },
           "refId": "A",
-          "expr": "sum(rate(memoa_requests_failed_total[5m]))",
+          "expr": "sum(rate(cassy_requests_failed_total[5m]))",
           "legendFormat": "Failed",
           "range": true
         },
@@ -212,7 +212,7 @@
             "uid": "${prometheus}"
           },
           "refId": "B",
-          "expr": "sum(rate(memoa_sink_retries_total[5m]))",
+          "expr": "sum(rate(cassy_provider_retries_total[5m]))",
           "legendFormat": "Retried",
           "range": true
         }
@@ -261,7 +261,7 @@
             "uid": "${prometheus}"
           },
           "refId": "A",
-          "expr": "histogram_quantile(0.50, sum by (le) (rate(memoa_sink_write_duration_milliseconds_bucket[5m])))",
+          "expr": "histogram_quantile(0.50, sum by (le) (rate(cassy_provider_write_duration_milliseconds_bucket[5m])))",
           "legendFormat": "p50",
           "range": true
         },
@@ -271,7 +271,7 @@
             "uid": "${prometheus}"
           },
           "refId": "B",
-          "expr": "histogram_quantile(0.99, sum by (le) (rate(memoa_sink_write_duration_milliseconds_bucket[5m])))",
+          "expr": "histogram_quantile(0.99, sum by (le) (rate(cassy_provider_write_duration_milliseconds_bucket[5m])))",
           "legendFormat": "p99",
           "range": true
         }

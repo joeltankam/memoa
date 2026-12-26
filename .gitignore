@@ -371,9 +371,6 @@ ASALocalRun/
 # BeatPulse healthcheck temp database
 healthchecksdb
 
-# Backup folder for Package Reference Convert tool in Visual Studio 2017
-MigrationBackup/
-
 # Ionide (cross platform F# VS Code tools) working folder
 .ionide/
 
@@ -481,9 +478,9 @@ fabric.properties
 # Android studio 3.1+ serialized cache file
 .idea/caches/build_file_checksums.ser
 
-# Local Memoa recordings may contain sensitive traffic.
-**/memoa-requests/
-samples/Memoa.Sample.Local/captures/
-samples/Memoa.Sample.Replay/captured-requests/
+# Local Cassy recordings may contain sensitive traffic.
+**/cassy-requests/
+samples/Cassy.Sample.Local/captures/
+samples/Cassy.Sample.Replay/captured-requests/
 traffic.db
 traffic.db-*

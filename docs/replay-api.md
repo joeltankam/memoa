@@ -14,13 +14,13 @@ repeat state-changing requests.
 
 ## Register the service
 
-Reference `Memoa.Replay.Api`, `Memoa.Core` and a [readable sink](sinks/README.md).
-The [replay sample](../samples/Memoa.Sample.Replay/Program.cs) uses a local directory.
+Reference `Cassy.Replay.Api`, `Cassy.Core` and a [readable provider](providers/README.md).
+The [replay sample](../samples/Cassy.Sample.Replay/Program.cs) uses a local directory.
 
 ```csharp
-using Memoa;
-using Memoa.Replay.Api;
-using Memoa.Sinks.File;
+using Cassy;
+using Cassy.Replay.Api;
+using Cassy.Providers.File;
 
 var builder = WebApplication.CreateBuilder(args);
 var key = builder.Configuration["ReplayKey"];
@@ -29,7 +29,7 @@ if (string.IsNullOrWhiteSpace(key))
     throw new InvalidOperationException("Set ReplayKey.");
 }
 
-builder.Services.AddMemoa(options =>
+builder.Services.AddCassy(options =>
 {
     options.Filters.PathIncludePatterns = ["/api/**"];
     options.Capture.IncludeBody = false;
@@ -37,7 +37,7 @@ builder.Services.AddMemoa(options =>
     options.Capture.IncludeQueryString = false;
 }).WriteTo.FileSystem("./captures");
 
-builder.Services.AddMemoaReplay(options =>
+builder.Services.AddCassyReplay(options =>
 {
     options.ApiKey = key;
     options.TargetBaseUrl = builder.Configuration["ReplayTarget"];
@@ -48,14 +48,14 @@ builder.Services.AddMemoaReplay(options =>
 });
 
 var app = builder.Build();
-app.UseMemoa();
-app.MapMemoaReplay();
+app.UseCassy();
+app.MapCassyReplay();
 app.MapGet("/api/hello", () => "Hello");
 await app.RunAsync();
 ```
 
-An explicit singleton `IRequestSource` takes priority. Otherwise Memoa uses
-the only registered `IRequestSink` that also implements `IRequestSource`.
+An explicit singleton `IRequestReader` takes priority. Otherwise Cassy uses
+the only registered `IRequestWriter` that also implements `IRequestReader`.
 If there are zero or multiple candidates, register the intended source explicitly.
 
 Set `AuthorizationPolicy` to require a named ASP.NET Core policy. If you also

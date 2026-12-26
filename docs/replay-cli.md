@@ -6,23 +6,23 @@ Choose a verb, then a source. Start with a bounded preview and check the selecti
 
 | Command | Effect |
 | --- | --- |
-| `memoa-replay sources` | List supported storage backends. |
-| `memoa-replay preview file -d ./captures --take 10` | Read and validate up to ten matches locally. |
-| `memoa-replay run file -d ./captures --target https://staging.example.com --methods GET --take 10` | Send matching requests to the test origin. |
-| `memoa-replay prune sqlite --database ./traffic.db --before 2025-01-01T00:00:00Z` | Count one expired batch. Deletion requires `--apply`. |
+| `cassy-replay sources` | List supported storage backends. |
+| `cassy-replay preview file -d ./captures --take 10` | Read and validate up to ten matches locally. |
+| `cassy-replay run file -d ./captures --target https://staging.example.com --methods GET --take 10` | Send matching requests to the test origin. |
+| `cassy-replay prune sqlite --database ./traffic.db --before 2025-01-01T00:00:00Z` | Count one expired batch. Deletion requires `--apply`. |
 
 [Sources](#choose-a-source) · [Filters](#select-recordings) · [Live replay](#send-to-an-isolated-environment) · [Retention](#manage-sql-retention)
 
 ## Run from source
 
-From the repository root, replace `memoa-replay` with
-`dotnet run -f net10.0 --project src/Memoa.Replay.Cli --`.
+From the repository root, replace `cassy-replay` with
+`dotnet run -f net10.0 --project src/Cassy.Replay.Cli --`.
 The CLI uses Microsoft's System.CommandLine and targets .NET 8 and .NET 10.
 Use `--help` after any verb or source to see its options. Required flags are
-marked in source-specific help and checked before Memoa opens a connection.
+marked in source-specific help and checked before Cassy opens a connection.
 
 ```bash
-dotnet run -f net8.0 --project src/Memoa.Replay.Cli -- preview sqlite --help
+dotnet run -f net8.0 --project src/Cassy.Replay.Cli -- preview sqlite --help
 ```
 
 ## Choose a source
@@ -31,7 +31,7 @@ dotnet run -f net8.0 --project src/Memoa.Replay.Cli -- preview sqlite --help
 | --- | --- | --- |
 | `preview file` | `--directory` or `-d` | No additional flags. Searches recursively. |
 | `preview sqlite` | `--database` | Opens an existing file in read-only mode |
-| `preview postgres` | `--connection-string`, `-c` or `MEMOA_POSTGRES` | Use a read-only database role |
+| `preview postgres` | `--connection-string`, `-c` or `CASSY_POSTGRES` | Use a read-only database role |
 | `preview azure` | `--connection-string` or `-c` | `--container`, `--prefix` |
 | `preview s3` | `--bucket` | `--region`, `--service-url` |
 | `preview redis` | `--redis-connection` | `--stream-key` |
@@ -59,13 +59,13 @@ idempotent on the target.
 ## Send to an isolated environment
 
 ```bash
-memoa-replay run sqlite --database ./traffic.db \
+cassy-replay run sqlite --database ./traffic.db \
   --target https://staging.example.com --methods GET \
   --path '/orders/**' --take 100 --deduplicate --parallelism 4 --delay 100
 ```
 
 Supply an HTTP or HTTPS origin without a path. Requests carry
-`X-Memoa-Replay: true`. The client does not follow redirects or maintain
+`X-Cassy-Replay: true`. The client does not follow redirects or maintain
 a cookie jar. Replay strips recorded Authorization, Proxy-Authorization, Cookie,
 X-Api-Key, the configured target authentication header and connection-specific
 headers. Other custom headers may still contain credentials. Review your
@@ -92,8 +92,8 @@ comparison needs response metadata only. Start with a preview to identify
 missing responses before sending traffic.
 
 ```bash
-memoa-replay preview file -d ./captures --methods GET --compare-status --take 20
-memoa-replay run file -d ./captures --methods GET --compare-status --take 20 --target https://staging.example.com
+cassy-replay preview file -d ./captures --methods GET --compare-status --take 20
+cassy-replay run file -d ./captures --methods GET --compare-status --take 20 --target https://staging.example.com
 ```
 
 With `--compare-status`, a recorded 404 replayed as 404 passes, while a
@@ -119,7 +119,7 @@ It omits query strings. Both commands reject invalid recorded paths and truncate
 By default, any received HTTP status counts as a completed exchange. Validation
 errors, transport errors and requested comparisons that fail yield a nonzero
 exit code. Results and summaries go to standard output. Validation errors and
-per-record failures go to standard error. For storage failures, Memoa reports
+per-record failures go to standard error. For storage failures, Cassy reports
 the exception type and omits the SDK message, which can include credentials.
 
 The exit code is `0` for success, `1` for a handled failure and `130` when an active command observes cancellation.
@@ -127,8 +127,8 @@ The exit code is `0` for success, `1` for a handled failure and `130` when an ac
 ## Manage SQL retention
 
 ```bash
-memoa-replay prune sqlite --database ./traffic.db --before 2025-01-01T00:00:00Z --limit 100
-memoa-replay prune postgres --before 2025-01-01T00:00:00Z
+cassy-replay prune sqlite --database ./traffic.db --before 2025-01-01T00:00:00Z --limit 100
+cassy-replay prune postgres --before 2025-01-01T00:00:00Z
 ```
 
 | Option | Behavior |
@@ -137,11 +137,5 @@ memoa-replay prune postgres --before 2025-01-01T00:00:00Z
 | `--limit` | Maximum rows in one batch, from 1 to 10,000. Defaults to 1,000. |
 | `--apply` | Permanently delete this batch. The default counts rows without deleting anything. |
 
-Use the [SQL retention guide](sinks/sql.md#expire-old-recordings) to check permissions
+Use the [SQL retention guide](providers/sql.md#expire-old-recordings) to check permissions
 and review the cutoff. The operation spans the selected table, across all paths and methods.
-
-## Migration
-
-The old flat `--source` syntax and `--dry-run` flag have been removed.
-For example, replace `--source file --directory ./captures --dry-run` with
-`preview file --directory ./captures`. A preview never needs a target.

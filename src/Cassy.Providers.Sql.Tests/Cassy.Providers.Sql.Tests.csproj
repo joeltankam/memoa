@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="NUnit" />
+    <PackageReference Include="FluentAssertions" />
+    <ProjectReference Include="../Cassy.Providers.Sqlite/Cassy.Providers.Sqlite.csproj" />
+    <ProjectReference Include="../Cassy.Providers.PostgreSql/Cassy.Providers.PostgreSql.csproj" />
+  </ItemGroup>
+</Project>

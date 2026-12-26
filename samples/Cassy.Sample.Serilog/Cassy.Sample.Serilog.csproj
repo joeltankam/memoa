@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>$(CassyAppTargetFramework)</TargetFramework>
+    <IsPublishable>true</IsPublishable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Serilog" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Cassy.Core\Cassy.Core.csproj" />
+    <ProjectReference Include="..\..\src\Cassy.Providers.Serilog\Cassy.Providers.Serilog.csproj" />
+  </ItemGroup>
+
+</Project>

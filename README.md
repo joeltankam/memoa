@@ -1,4 +1,4 @@
-# Memoa
+# Cassy
 
 [![CI][ci-badge]][ci]
 [![.NET 8 and 10][dotnet-badge]](global.json)
@@ -7,7 +7,7 @@
 **Record selected ASP.NET Core requests and replay them against an isolated test server.**
 Reproduce a bug, inspect the requests behind it, or compare HTTP status codes before and after a deployment.
 
-[Quick start](#quick-start) · [Documentation](docs/README.md) · [Examples](docs/samples.md) · [Upgrading](docs/migration.md) · [Changelog](CHANGELOG.md)
+[Quick start](#quick-start) · [Documentation](docs/README.md) · [Examples](docs/samples.md)
 
 ## Quick start
 
@@ -15,14 +15,14 @@ From the repository root with the [.NET 10 SDK](https://dotnet.microsoft.com/dow
 It records only `GET /hello` and needs no external services.
 
 ```bash
-dotnet run --project samples/Memoa.Sample.Local -- --urls http://127.0.0.1:5080
+dotnet run --project samples/Cassy.Sample.Local -- --urls http://127.0.0.1:5080
 ```
 
 In another terminal at the same root, make a request and preview the recording.
 
 ```bash
 curl http://127.0.0.1:5080/hello
-dotnet run -f net10.0 --project src/Memoa.Replay.Cli -- preview file -d samples/Memoa.Sample.Local/captures --take 1
+dotnet run -f net10.0 --project src/Cassy.Replay.Cli -- preview file -d samples/Cassy.Sample.Local/captures --take 1
 ```
 
 ```text
@@ -35,15 +35,15 @@ or [troubleshoot a missing capture](docs/troubleshooting.md#no-recordings).
 
 ## Add capture to your app
 
-Reference `Memoa.Core` and [a sink](docs/sinks/README.md) in a .NET 8 or .NET 10 application.
-This example records metadata for a single route and keeps the response status for later comparisons.
+Reference `Cassy.Core` and [a provider](docs/providers/README.md) in a .NET 8 or .NET 10 application.
+The example uses `Cassy.Providers.File` to record metadata for a single route and keep the response status for later comparisons.
 
 ```csharp
-using Memoa;
-using Memoa.Sinks.File;
+using Cassy;
+using Cassy.Providers.File;
 
 var builder = WebApplication.CreateBuilder(args);
-builder.Services.AddMemoa(options =>
+builder.Services.AddCassy(options =>
 {
     options.Filters.Methods = ["GET"];
     options.Filters.PathIncludePatterns = ["/hello"];
@@ -56,8 +56,8 @@ builder.Services.AddMemoa(options =>
 }).WriteTo.FileSystem("./captures");
 
 var app = builder.Build();
-app.UseMemoa();
-app.MapGet("/hello", () => "Hello from Memoa!");
+app.UseCassy();
+app.MapGet("/hello", () => "Hello from Cassy!");
 await app.RunAsync();
 ```
 
@@ -79,22 +79,22 @@ flowchart LR
     F --> G[Test server]
 ```
 
-By default, Memoa queues up to 1,024 recordings in memory and drops new ones when full.
+By default, Cassy queues up to 1,024 recordings in memory and drops new ones when full.
 Delivery is best effort. Choose [inline delivery or backpressure](docs/pipeline.md) when waiting is preferable.
 
 | Goal | Start here |
 | --- | --- |
 | Limit what gets recorded | [Routes and methods](docs/filtering.md) · [JSON redaction](docs/configuration.md#redact-json-fields) |
-| Save recordings | [Files](docs/sinks/file.md) · [SQLite and PostgreSQL](docs/sinks/sql.md) · [Redis](docs/sinks/redis.md) |
-| Use object storage | [Amazon S3](docs/sinks/amazon-s3.md) · [Azure Blob](docs/sinks/azure-blob-storage.md) |
-| Log or extend | [Serilog](docs/sinks/README.md#serilog) · [Custom sinks](docs/custom-sinks.md) |
+| Save recordings | [Files](docs/providers/file.md) · [SQLite and PostgreSQL](docs/providers/sql.md) · [Redis](docs/providers/redis.md) |
+| Use object storage | [Amazon S3](docs/providers/amazon-s3.md) · [Azure Blob](docs/providers/azure-blob-storage.md) |
+| Log or extend | [Serilog](docs/providers/README.md#serilog) · [Custom providers](docs/custom-providers.md) |
 | Compare deployments | [Replay CLI](docs/replay-cli.md#compare-deployments) · [REST API](docs/replay-api.md) |
 | Monitor delivery | [OpenTelemetry](docs/observability.md) · [Kubernetes and Grafana](deploy/demo/README.md) |
 
 ## Performance
 
 The [reproducible benchmark](docs/benchmarks.md) measures latency, allocations and throughput for a 1 KiB JSON request.
-It also shows how many recordings survive a stalled sink. The in-process measurements exclude network and storage I/O.
+It also shows how many recordings survive a stalled provider. The in-process measurements exclude network and storage I/O.
 
 ## Development
 
@@ -105,7 +105,7 @@ Explore the [architecture](docs/architecture.md) or inspect the [CI workflow](.g
 
 MIT
 
-[ci-badge]: https://github.com/joeltankam/memoa/actions/workflows/ci.yml/badge.svg?branch=master
-[ci]: https://github.com/joeltankam/memoa/actions/workflows/ci.yml
+[ci-badge]: https://github.com/joeltankam/Cassy/actions/workflows/ci.yml/badge.svg?branch=master
+[ci]: https://github.com/joeltankam/Cassy/actions/workflows/ci.yml
 [dotnet-badge]: https://img.shields.io/badge/.NET-8%20%7C%2010-512BD4?logo=dotnet
 [license-badge]: https://img.shields.io/badge/license-MIT-16856b

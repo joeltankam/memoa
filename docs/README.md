@@ -1,8 +1,8 @@
-# Memoa documentation
+# Cassy documentation
 
-[Repository](../README.md) · [Samples](samples.md) · [Troubleshooting](troubleshooting.md) · [Migration](migration.md) · [Changelog](../CHANGELOG.md)
+[Repository](../README.md) · [Samples](samples.md) · [Troubleshooting](troubleshooting.md)
 
-**New to Memoa?** [Capture and preview your first request](getting-started.md) with a local ASP.NET Core app.
+**New to Cassy?** [Capture and preview your first request](getting-started.md) with a local ASP.NET Core app.
 The guides describe `master`. Libraries and the replay CLI support .NET 8 and .NET 10. Building the repository requires the .NET 10 SDK.
 
 ## Choose a workflow
@@ -20,24 +20,24 @@ The guides describe `master`. Libraries and the replay CLI support .NET 8 and .N
 - [Configuration reference](configuration.md) covers defaults, `appsettings.json`, environment overrides and field exclusions.
 - [Filtering](filtering.md) explains path globs, HTTP methods and sampling.
 - [Delivery pipeline](pipeline.md) covers inline writes, bounded queues, retries, duplicates and shutdown.
-- [Compare sinks](sinks/README.md) to choose storage, combine destinations or log to Serilog.
+- [Compare providers](providers/README.md) to choose storage, combine destinations or log to Serilog.
 
 | Local and relational | Object storage | Streams and logs |
 | --- | --- | --- |
-| [Files](sinks/file.md) | [Azure Blob](sinks/azure-blob-storage.md) | [Redis Streams](sinks/redis.md) |
-| [SQLite](sinks/sql.md#sqlite) · [PostgreSQL](sinks/sql.md#postgresql) | [Amazon S3](sinks/amazon-s3.md) | [Serilog](sinks/README.md#serilog) |
+| [Files](providers/file.md) | [Azure Blob](providers/azure-blob-storage.md) | [Redis Streams](providers/redis.md) |
+| [SQLite](providers/sql.md#sqlite) · [PostgreSQL](providers/sql.md#postgresql) | [Amazon S3](providers/amazon-s3.md) | [Serilog](providers/README.md#serilog) |
 
 ## Replay and operations
 
 - [CLI reference](replay-cli.md) covers `sources`, `preview`, `run` and `prune`.
 - [REST API](replay-api.md) covers authentication, selections, job status and cancellation.
 - [Operations](operations.md) covers access, retention, recovery and replay isolation.
-- [SQL retention](sinks/sql.md#expire-old-recordings) shows how to count rows before deleting a bounded batch.
+- [SQL retention](providers/sql.md#expire-old-recordings) shows how to count rows before deleting a bounded batch.
 - [Observability](observability.md) maps counters and spans to the [Kubernetes and Grafana demo](../deploy/demo/README.md).
 
 ## Development
 
 - [Architecture](architecture.md) traces a request through the middleware, storage and replay engine.
-- [Custom sink guide](custom-sinks.md) shows how to write a destination and expose it for replay.
-- [Benchmark report](benchmarks.md) measures capture overhead and recovery after a sink stalls.
+- [Custom provider guide](custom-providers.md) shows how to write a destination and expose it for replay.
+- [Benchmark report](benchmarks.md) measures capture overhead and recovery after a provider stalls.
 - [Contributing](../CONTRIBUTING.md) covers builds and tests. [Release guide](releases.md) covers packaging and version checks.

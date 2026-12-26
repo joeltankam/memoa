@@ -1,0 +1,85 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cassy-demo
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: cassy-demo
+  template:
+    metadata:
+      labels:
+        app: cassy-demo
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8080"
+        prometheus.io/path: /metrics
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 40
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1654
+        runAsGroup: 1654
+        fsGroup: 1654
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: cassy
+          image: cassy-demo:local
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: Demo__Metrics
+              value: "true"
+            - name: Demo__Background
+              value: "true"
+            - name: ASPNETCORE_HTTP_PORTS
+              value: "8080"
+          ports:
+            - name: http
+              containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+          volumeMounts:
+            - name: captures
+              mountPath: /app/captures
+            - name: temp
+              mountPath: /tmp
+      volumes:
+        - name: captures
+          emptyDir:
+            sizeLimit: 64Mi
+        - name: temp
+          emptyDir:
+            sizeLimit: 16Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: cassy-demo
+spec:
+  selector:
+    app: cassy-demo
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
