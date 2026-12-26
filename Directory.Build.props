@@ -33,7 +33,7 @@
     <TargetFrameworks Condition="$(IsTestProject)">$(CassyLibraryTargetFrameworks)</TargetFrameworks>
     <!-- The integration suites share their disposable databases across runtimes. -->
     <TestTfmsInParallel Condition="$(IsTestProject)">false</TestTfmsInParallel>
-    <RunSettingsFilePath Condition="$(IsTestProject)">$(RepositoryRoot)\build\Config\Tests.runsettings</RunSettingsFilePath>
+    <RunSettingsFilePath Condition="$(IsTestProject)">$(MSBuildThisFileDirectory)build/Tests.runsettings</RunSettingsFilePath>
   </PropertyGroup>
 
   <PropertyGroup Label="Publishing">
