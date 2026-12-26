@@ -53,6 +53,35 @@ internal class CassyMiddlewareTests
         return (host, host.GetTestClient(), writerMock);
     }
 
+    [Test]
+    public async Task ChunkedUploadReachesApplicationInFullAfterBoundedCapture()
+    {
+        var (host, client, writer) = await CreateTestHost(o => o.Capture.MaxBodySizeBytes = 3,
+            async context =>
+            {
+                context.Request.ContentLength.Should().BeNull();
+                await context.Request.Body.CopyToAsync(context.Response.Body);
+            });
+        using (host)
+        using (client)
+        using (var request = new HttpRequestMessage(HttpMethod.Post, "/upload"))
+        {
+            request.Headers.TransferEncodingChunked = true;
+            request.Content = new StreamContent(new UploadStream());
+            using var response = await client.SendAsync(request);
+            (await response.Content.ReadAsStringAsync()).Should().Be("abcdef");
+            var recording = (RecordedRequest)writer.Invocations.Single().Arguments[0];
+            recording.Body!.Text.Should().Be("abc");
+            recording.Body.Length.Should().Be(4);
+            recording.Body.Truncated.Should().BeTrue();
+        }
+    }
+
+    private sealed class UploadStream() : MemoryStream("abcdef"u8.ToArray())
+    {
+        public override bool CanSeek => false;
+    }
+
     [TestCase("abc", false)]
     [TestCase("abcdef", true)]
     public async Task UnknownLengthBodyPreservesPosition(string input, bool truncated)

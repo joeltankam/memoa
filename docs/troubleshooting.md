@@ -33,8 +33,8 @@ The local sample uses `samples/Cassy.Sample.Local/captures` when started from it
 
 ## Missing fields
 
-- **Request body absent.** Check `IncludeBody`, `BodyExcludePathPatterns` and the incoming `Content-Length`.
-  A chunked request without a declared length still produces metadata.
+- **Request body absent.** Check `IncludeBody`, `BodyExcludePathPatterns` and capture warnings in the application log.
+  Chunked requests are eligible for bounded body capture.
 - **Response status absent.** Enable `IncludeResponse` before capturing new requests. Response bodies also require `IncludeResponseBody`.
 - **Header absent.** Check `IncludeHeaders`, the allow list and the deny list in that order. A denial wins.
 - **JSON contents absent.** Inspect `Redacted` and `Truncated`. [JSON redaction](configuration.md#redact-json-fields) can suppress a whole body

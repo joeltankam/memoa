@@ -112,11 +112,12 @@ The default query exclusions are `access_token`, `refresh_token`, `id_token`, `t
 `client_secret`, `password`, `sig` and `signature`. Matching ignores case and applies to all occurrences of a decoded name.
 
 The binary patterns are `application/octet-stream`, `image/*`, `video/*`, `audio/*` and `application/pdf`.
-Request body capture requires a positive `Content-Length`. Chunked requests
-without a declared length still produce metadata. Limits truncate recorded
-data. They do not limit the application's HTTP payload. Even when `Truncated`
-is true, `RecordedBody.Length` reports the declared request length or the total
-bytes written to the response. Binary encoding does not conceal content.
+Cassy captures chunked uploads too. Without a declared length, it reads up to
+one byte beyond the capture limit to detect truncation. For a truncated upload
+with unknown length, `RecordedBody.Length` reports the number of bytes observed,
+a lower bound. Otherwise it reports the declared or observed request length
+or the total bytes written to the response. Capture limits leave the full payload
+available to the application. Binary encoding does not conceal content.
 
 A nonempty method or path include list in configuration replaces the built-in
 allow list. Configured exclusions extend the default lists. In code, use

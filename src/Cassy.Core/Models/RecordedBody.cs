@@ -11,7 +11,7 @@ public sealed record RecordedBody
     public required string? ContentType { get; init; }
 
     /// <summary>
-    /// The original body length in bytes.
+    /// Body length in bytes. For a truncated request with no declared length, this is the observed lower bound.
     /// </summary>
     public required long Length { get; init; }
 

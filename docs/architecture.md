@@ -27,8 +27,8 @@ flowchart TD
 ## Capture path
 
 The [middleware](../src/Cassy.Core/Middleware/CassyMiddleware.cs) checks enabled
-state, route, method and sampling before reading bodies. A request with positive
-`Content-Length` can be buffered, truncated and rewound for the next component.
+state, route, method and sampling before reading bodies. Cassy buffers a bounded prefix
+even for chunked uploads and restores the stream position before invoking the next component.
 [BodyCapture](../src/Cassy.Core/Internal/BodyCapture.cs) applies size limits,
 JSON redaction and binary encoding to both request and response data.
 [CaptureMetadata](../src/Cassy.Core/Internal/CaptureMetadata.cs) filters headers
