@@ -4,9 +4,11 @@
 
 ## Development builds
 
-A push to `master` runs the [CI workflow](../.github/workflows/ci.yml).
-The verification job uploads packages, test results and coverage. Only a
-version tag triggers publication. The development version comes from
+Pull requests and pushes to `master` run [CI](../.github/workflows/ci.yml).
+The build job restores and builds once, packs the solution and checks the examples.
+The test job downloads compiled tests and runs them against disposable services.
+The packages job inspects the archives and smoke-tests the packaged CLI on both
+runtimes. Documentation and version checks run independently. The development version comes from
 [Version.props](../Version.props).
 
 To inspect packages locally, run these Bash commands from the repository root
@@ -14,11 +16,7 @@ with the .NET 10 SDK, both ASP.NET Core runtimes and an empty output directory.
 
 ```bash
 dotnet build -c Release
-for project in src/*/*.csproj; do
-  if [[ "$project" != *.Tests.csproj ]]; then
-    dotnet pack "$project" -c Release --no-restore -o ./artifacts/pack
-  fi
-done
+dotnet pack Cassy.slnx -c Release --no-build -o ./artifacts/pack
 dotnet tool install Cassy.Replay.Cli --tool-path ./artifacts/tools --source ./artifacts/pack --prerelease
 ./artifacts/tools/cassy-replay sources
 ```
@@ -42,14 +40,34 @@ This local example checks the version without creating a tag or publishing.
 )
 ```
 
+## Configure publishing
+
+1. In GitHub Settings → Environments, restrict the `nuget` environment to
+   **tags** matching `v*`. Set its environment variable `NUGET_USER` to the
+   personal nuget.org username that creates the policy. For an organization,
+   use a member with publishing rights.
+2. On [nuget.org](https://www.nuget.org/account/trustedpublishing), create a
+   [Trusted Publishing policy](https://learn.microsoft.com/nuget/nuget-org/trusted-publishing)
+   for the intended package owner. Select GitHub, repository owner `joeltankam`,
+   repository `Cassy`, workflow file `ci.yml` and environment `nuget`.
+   Confirm the policy is active before tagging. No persistent API key is needed.
+3. Restrict creation, updates and deletion of `v*` tags to release maintainers
+   in Settings → Rules → Rulesets. Consider requiring a reviewer on `nuget`.
+   Actions must allow the actions in the workflow, OIDC in `publish` and
+   repository contents write access in `release`.
+
 ## Release checks
 
-1. Confirm that the commit being released passed the [CI workflow](../.github/workflows/ci.yml).
-2. Check both framework binaries in each package and run a preview using
-   the packaged tool. CI also checks the filename against the tag version.
-3. Treat pushing a version tag as a publication action. After verification,
-   the workflow downloads those packages and uses the repository's configured
-   NuGet credential to publish them. Existing versions are skipped.
+1. Confirm the intended commit on `master` passed all four checks. Review the
+   packages and test results on the Actions run.
+2. Push an annotated version tag on that commit. For example, run
+   `git tag -a v1.2.3-rc.1 -m "Cassy 1.2.3-rc.1"` and
+   `git push origin v1.2.3-rc.1`. **This publishes real packages**, including
+   for prerelease tags.
+3. Tag CI repeats verification with the selected version. Only after all checks
+   pass does the publish job exchange GitHub OIDC for a temporary NuGet key and
+   push the verified archives. Check nuget.org for validation and indexing.
 
-A failed release should be investigated from the workflow logs. Use a new
-version if a published package needs a correction.
+If a push fails partway through, confirm any existing versions came from the
+same run before rerunning failed jobs. NuGet skips duplicates. Use a new version
+for corrections and never move a release tag.

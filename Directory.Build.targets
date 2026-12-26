@@ -21,6 +21,17 @@
     </ItemGroup>
   </Target>
 
+  <PropertyGroup Condition="'$(IsPackable)' == 'true'">
+    <PackageProjectUrl>https://github.com/joeltankam/Cassy</PackageProjectUrl>
+    <RepositoryUrl>$(PackageProjectUrl)</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageReleaseNotes Condition="'$(CassyReleasePrefix)' != ''">$(PackageProjectUrl)/releases/tag/v$(Version)</PackageReleaseNotes>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(IsPackable)' == 'true'">
+    <None Include="$(RepositoryRoot)/build/README.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
+
   <!-- Analyzers -->
   <ItemGroup>
     <PackageReference Include="Microsoft.VisualStudio.Threading.Analyzers">
