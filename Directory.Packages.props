@@ -10,7 +10,7 @@
 
   <ItemGroup Label="Libraries and applications">
     <PackageVersion Include="AWSSDK.S3" Version="4.0.3" />
-    <PackageVersion Include="Azure.Storage.Blobs" Version="12.27.0" />
+    <PackageVersion Include="Azure.Storage.Blobs" Version="12.30.2" />
     <PackageVersion Include="Microsoft.Data.Sqlite" Version="10.0.16" />
     <PackageVersion Include="Microsoft.Extensions.Azure" Version="1.14.1" />
     <PackageVersion Include="Microsoft.Extensions.Http" Version="10.0.16" />
