@@ -1,3 +1,6 @@
+using System.Security.Cryptography;
+using System.Text;
+using Microsoft.Extensions.Logging;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -12,18 +15,18 @@ internal sealed class CassyApiKeyEndpointFilter : IEndpointFilter
     {
         var options = context.HttpContext.RequestServices.GetRequiredService<CassyReplayApiOptions>();
 
-        if (string.IsNullOrEmpty(options.ApiKey))
+        if (string.IsNullOrWhiteSpace(options.ApiKey) ||
+            !context.HttpContext.Request.Headers.TryGetValue(options.ApiKeyHeaderName, out var values) ||
+            values.Count != 1 || string.IsNullOrWhiteSpace(values[0]) || values[0]!.Contains(',') ||
+            !CryptographicOperations.FixedTimeEquals(Digest(options.ApiKey), Digest(values[0]!)))
         {
-            return await next(context).ConfigureAwait(false);
-        }
-
-        var headerName = options.ApiKeyHeaderName;
-        if (!context.HttpContext.Request.Headers.TryGetValue(headerName, out var providedKey) ||
-            !string.Equals(providedKey, options.ApiKey, StringComparison.Ordinal))
-        {
+            context.HttpContext.RequestServices.GetRequiredService<ILogger<CassyApiKeyEndpointFilter>>()
+                .LogWarning("Replay API key authentication failed");
             return Results.Unauthorized();
         }
 
         return await next(context).ConfigureAwait(false);
     }
+
+    private static byte[] Digest(string key) => SHA256.HashData(Encoding.UTF8.GetBytes(key));
 }

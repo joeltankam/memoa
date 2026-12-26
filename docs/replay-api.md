@@ -60,9 +60,11 @@ If there are zero or multiple candidates, register the intended source explicitl
 
 Set `AuthorizationPolicy` to require a named ASP.NET Core policy. If you also
 set `ApiKey`, callers must satisfy both checks. The default header is
-`X-Api-Key`. When you set `TargetBaseUrl`, route mapping requires a policy or API key.
-If your host already protects these routes, explicitly set `AllowAnonymousReplay = true`
-to skip that requirement. Dry-run-only routes still permit anonymous access by default. Use HTTPS and exclude the management routes from capture.
+`X-Api-Key`. Send exactly one nonempty value without commas.
+
+**Migration** — Even preview-only hosts must now configure a policy or key before
+mapping routes. For an independently protected host, set `AllowAnonymousReplay = true`
+to opt out explicitly. Configured policies and keys still apply. Exclude management routes from capture.
 
 ## List recordings and preview a job
 

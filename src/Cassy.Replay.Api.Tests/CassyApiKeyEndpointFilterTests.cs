@@ -37,6 +37,8 @@ internal class CassyApiKeyEndpointFilterTests
                     .ConfigureServices(services =>
                     {
                         services.AddRouting();
+                        services.AddAuthentication("test").AddCookie("test");
+                        services.AddAuthorizationBuilder().AddPolicy("operator", p => p.RequireClaim("operator"));
                         services.AddSingleton(reader ?? readerMock.Object);
 
                         services.AddCassyReplay(opts =>
@@ -49,6 +51,15 @@ internal class CassyApiKeyEndpointFilterTests
                     .Configure(app =>
                     {
                         app.UseRouting();
+                        app.Use(async (context, next) =>
+                        {
+                            var identity = new System.Security.Claims.ClaimsIdentity("test");
+                            if (context.Request.Headers.ContainsKey("X-Test-Operator"))
+                                identity.AddClaim(new("operator", "yes"));
+                            context.User = new(identity);
+                            await next();
+                        });
+                        app.UseAuthorization();
                         app.UseEndpoints(endpoints =>
                         {
                             endpoints.MapCassyReplay();
@@ -79,12 +90,59 @@ internal class CassyApiKeyEndpointFilterTests
             .WithMessage("*ExpiryBuffer*");
     }
 
+    [TestCase("")]
+    [TestCase("Bad Name")]
+    [TestCase("Bad:Name")]
+    public async Task InvalidHeaderFailsAtMapping(string name)
+    {
+        Func<Task> start = () => CreateTestHost(o => o.ApiKeyHeaderName = name);
+        await start.Should().ThrowAsync<InvalidOperationException>().WithMessage("*ApiKeyHeaderName*");
+    }
+
+    [TestCase("")]
+    [TestCase(" ")]
+    [TestCase("key,key")]
+    [TestCase("key", "key")]
+    public async Task RejectsMalformedHeaders(params string[] values)
+    {
+        var (host, client) = await CreateTestHost(o => o.ApiKey = "key");
+        using (host)
+        using (client)
+        {
+            client.DefaultRequestHeaders.TryAddWithoutValidation("X-Api-Key", values);
+            (await client.GetAsync("/replay")).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        }
+    }
+
     [Test]
-    public async Task LiveReplayRequiresProtectionByDefault()
+    public async Task PolicyAndKeyAreBothRequired()
+    {
+        var (host, client) = await CreateTestHost(o =>
+        {
+            o.AuthorizationPolicy = "operator";
+            o.ApiKey = "key";
+        });
+        using (host)
+        using (client)
+        {
+            client.DefaultRequestHeaders.Add("X-Api-Key", "key");
+            (await client.GetAsync("/replay")).IsSuccessStatusCode.Should().BeFalse();
+            client.DefaultRequestHeaders.Remove("X-Api-Key");
+            client.DefaultRequestHeaders.Add("X-Test-Operator", "yes");
+            (await client.GetAsync("/replay")).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+            client.DefaultRequestHeaders.Add("X-Api-Key", "key");
+            (await client.GetAsync("/replay")).StatusCode.Should().Be(HttpStatusCode.OK);
+        }
+    }
+
+    [TestCase(null)]
+    [TestCase("https://localhost")]
+    public async Task ReplayRequiresProtectionByDefault(string? target)
     {
         Func<Task> start = () => CreateTestHost(options =>
         {
             options.AllowAnonymousReplay = false;
+            options.TargetBaseUrl = target;
             options.ApiKey = " ";
         });
         await start.Should().ThrowAsync<InvalidOperationException>().WithMessage("*AuthorizationPolicy*ApiKey*");
