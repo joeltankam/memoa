@@ -69,6 +69,17 @@ internal class CassyApiKeyEndpointFilterTests
     // ── Tests ─────────────────────────────────────────────────────────────────
 
     [Test]
+    public async Task NegativeOAuthRefreshBufferFailsWhenMappingRoutes()
+    {
+        Func<Task> start = () => CreateTestHost(options => options.TargetAuthentication = new()
+        {
+            OAuthClientCredentials = new() { ExpiryBuffer = TimeSpan.FromSeconds(-1) }
+        });
+        await start.Should().ThrowAsync<Microsoft.Extensions.Options.OptionsValidationException>()
+            .WithMessage("*ExpiryBuffer*");
+    }
+
+    [Test]
     public async Task LiveReplayRequiresProtectionByDefault()
     {
         Func<Task> start = () => CreateTestHost(options =>
@@ -176,6 +187,7 @@ internal class CassyApiKeyEndpointFilterTests
     [TestCase("targetBaseUrl", "https://other.invalid")]
     [TestCase("authBearerToken", "token")]
     [TestCase("authentication", "{}")]
+    [TestCase("parallelism", "11")]
     [TestCase("parallelism", "0")]
     [TestCase("timelineMode", "99")]
     [TestCase("dryRum", "true")]

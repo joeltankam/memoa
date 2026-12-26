@@ -32,6 +32,7 @@ public sealed class OAuthClientCredentialsProvider : IReplayAuthenticationProvid
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(httpClient);
 
+        options.Validate();
         if (string.IsNullOrWhiteSpace(options.TokenEndpoint))
         {
             throw new ArgumentException("TokenEndpoint is required.", nameof(options));

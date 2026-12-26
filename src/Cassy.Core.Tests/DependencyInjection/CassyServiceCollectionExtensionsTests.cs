@@ -15,6 +15,26 @@ namespace Cassy.Tests;
 [TestFixture(TestOf = typeof(CassyServiceCollectionExtensions))]
 internal class CassyServiceCollectionExtensionsTests
 {
+    [TestCase("Sampling:Rate", "NaN")]
+    [TestCase("Sampling:Rate", "1.1")]
+    [TestCase("Sampling:Rate", "-0.1")]
+    [TestCase("Capture:MaxBodySizeBytes", "-1")]
+    [TestCase("Capture:MaxResponseBodySizeBytes", "-1")]
+    [TestCase("Pipeline:ChannelCapacity", "0")]
+    [TestCase("Pipeline:WorkerCount", "0")]
+    [TestCase("Pipeline:MaxProviderRetries", "11")]
+    [TestCase("Pipeline:ShutdownTimeout", "-00:00:01")]
+    [TestCase("Pipeline:EnqueueTimeout", "00:00:01")]
+    public async Task InvalidConfigurationFailsAtStartup(string key, string value)
+    {
+        var config = new ConfigurationBuilder().AddInMemoryCollection(
+            new Dictionary<string, string?> { [key] = value }).Build();
+        using var host = new HostBuilder().ConfigureServices(services => services.AddCassy(config)).Build();
+        Func<Task> start = () => host.StartAsync();
+        await start.Should().ThrowAsync<Microsoft.Extensions.Options.OptionsValidationException>()
+            .WithMessage($"*{key.Replace(':', '.')}*");
+    }
+
     [Test]
     public void ConfigurationNarrowsAllowedTrafficAndPreservesDefaultExclusions()
     {

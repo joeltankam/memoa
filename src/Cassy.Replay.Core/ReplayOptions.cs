@@ -28,14 +28,14 @@ public sealed class ReplayOptions
 
     /// <summary>
     /// Number of concurrent requests when <see cref="Mode"/> is <see cref="TimelineMode.None"/>.
-    /// Ignored in <see cref="TimelineMode.Relative"/> mode (always sequential).
+    /// Must be 1 in <see cref="TimelineMode.Relative"/> mode (always sequential).
     /// Default: 1.
     /// </summary>
     public int Parallelism { get; set; } = 1;
 
     /// <summary>
     /// Fixed delay in milliseconds between requests when <see cref="Mode"/> is <see cref="TimelineMode.None"/>.
-    /// Default: 0 (no delay).
+    /// Must be zero for relative timing. Default: 0 (no delay).
     /// </summary>
     public int DelayMs { get; set; }
 
@@ -45,7 +45,7 @@ public sealed class ReplayOptions
     public bool DryRun { get; set; }
 
     /// <summary>
-    /// The base URL to replay requests against (e.g., <c>https://localhost:5001</c>).
+    /// HTTP(S) origin for replay. Defaults to HttpClient.BaseAddress. When both are set they must match.
     /// </summary>
     public string? TargetBaseUrl { get; set; }
 
@@ -54,4 +54,19 @@ public sealed class ReplayOptions
     /// When set, authentication headers are applied to every replayed request.
     /// </summary>
     public ReplayAuthentication? Authentication { get; set; }
+
+    internal void Validate()
+    {
+        var errors = new List<string>();
+        if (MaxRequests < 0) errors.Add("MaxRequests cannot be negative.");
+        if (!Enum.IsDefined(Mode)) errors.Add("Mode must be None or Relative.");
+        if (Parallelism < 1) errors.Add("Parallelism must be positive.");
+        if (DelayMs < 0) errors.Add("DelayMs cannot be negative.");
+        if (Mode == TimelineMode.Relative && (Parallelism != 1 || DelayMs != 0))
+            errors.Add("Relative timing requires Parallelism = 1 and DelayMs = 0.");
+        if (errors.Count > 0)
+            throw new Microsoft.Extensions.Options.OptionsValidationException(string.Empty, typeof(ReplayOptions), errors);
+
+        if (Authentication?.Provider is null) Authentication?.OAuthClientCredentials?.Validate();
+    }
 }

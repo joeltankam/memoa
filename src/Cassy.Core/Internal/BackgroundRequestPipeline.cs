@@ -112,7 +112,7 @@ internal sealed class BackgroundRequestPipeline : IRequestPipeline, IHostedServi
 
     public Task StartAsync(CancellationToken cancellationToken)
     {
-        var workerCount = Math.Max(1, _options.WorkerCount);
+        var workerCount = _options.WorkerCount;
 
         _logger.LogInformation("Starting {WorkerCount} Cassy background pipeline worker(s)", workerCount);
 

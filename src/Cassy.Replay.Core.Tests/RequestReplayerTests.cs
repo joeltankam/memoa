@@ -90,6 +90,17 @@ internal class RequestReplayerTests
             NullLogger<RequestReplayer>.Instance);
     }
 
+    [TestCase(TimelineMode.None, 0, 0, "Parallelism")]
+    [TestCase(TimelineMode.None, 1, -1, "DelayMs")]
+    [TestCase(TimelineMode.Relative, 2, 0, "Relative")]
+    [TestCase(TimelineMode.Relative, 1, 1, "Relative")]
+    public void RejectsInvalidScheduling(TimelineMode mode, int workers, int delay, string field)
+    {
+        Action create = () => CreateReplayer(new FakeHttpMessageHandler(),
+            new ReplayOptions { Mode = mode, Parallelism = workers, DelayMs = delay });
+        create.Should().Throw<Microsoft.Extensions.Options.OptionsValidationException>().WithMessage($"*{field}*");
+    }
+
     [Test]
     public async Task ConfiguredOriginWorksWithoutClientBaseAddress()
     {
@@ -718,9 +729,7 @@ internal class RequestReplayerTests
         var handler = new FakeHttpMessageHandler();
         using var sut = CreateReplayer(handler, new ReplayOptions
         {
-            Mode = mode,
-            Parallelism = mode == TimelineMode.Relative ? 4 : 1,
-            DelayMs = mode == TimelineMode.Relative ? 60_000 : 0
+            Mode = mode
         });
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
         var records = Enumerable.Range(0, 40)

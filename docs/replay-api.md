@@ -150,7 +150,7 @@ configured, only `dryRun: true` is allowed. Live replay is the default when
 | `take` | Limit the selection before sorting. Defaults to `MaxRecords`. |
 | `deduplicateById` | Keep the first occurrence of each request ID within the selection. Defaults to false. |
 | `timelineMode` | `0` for concurrent dispatch or `1` for relative, sequential timing. Defaults to the server's `DefaultTimelineMode`, initially `0`. |
-| `parallelism` | Positive worker count, default 1, capped at `MaxParallelism` (default 10). Use 1 for relative timing. |
+| `parallelism` | Positive worker count, default 1, requests above the limit are rejected. The limit is `MaxParallelism` (default 10). Use 1 for relative timing. |
 | `dryRun` | Validate requests and log methods and paths without sending traffic. |
 | `compareStatus` | Require a recorded status code. Count differing live status codes as failures. Defaults to false. |
 

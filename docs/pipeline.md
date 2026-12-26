@@ -47,7 +47,7 @@ The [file sample](../samples/Cassy.Sample.Local/Program.cs) uses inline delivery
 | `DropOldest` | Discard the oldest queued recording to admit the new one. | `full` |
 | `Wait` | Wait for space until cancellation, shutdown or the optional deadline. | `timeout` if the deadline expires |
 
-`EnqueueTimeout` applies only to `Wait`. A value of zero drops immediately on saturation.
+Configure `EnqueueTimeout` only with `Wait`. Other full modes reject it at startup. A value of zero drops immediately on saturation.
 The default (`null`) leaves the wait unbounded by Cassy. A timeout discards the recording.
 Caller cancellation propagates. Submitting after the queue closes can produce a `closed` drop.
 

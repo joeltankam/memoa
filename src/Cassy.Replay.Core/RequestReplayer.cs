@@ -28,6 +28,7 @@ public sealed class RequestReplayer : IDisposable
     /// </summary>
     public RequestReplayer(HttpClient httpClient, ReplayOptions options, ILogger<RequestReplayer> logger)
     {
+        options.Validate();
         var target = options.TargetBaseUrl ?? httpClient.BaseAddress?.AbsoluteUri;
         if (target is not null || !options.DryRun)
         {
@@ -72,7 +73,7 @@ public sealed class RequestReplayer : IDisposable
         var relative = _options.Mode == TimelineMode.Relative;
         var parallelOptions = new ParallelOptions
         {
-            MaxDegreeOfParallelism = relative ? 1 : Math.Max(1, _options.Parallelism),
+            MaxDegreeOfParallelism = relative ? 1 : _options.Parallelism,
             CancellationToken = cancellationToken
         };
 

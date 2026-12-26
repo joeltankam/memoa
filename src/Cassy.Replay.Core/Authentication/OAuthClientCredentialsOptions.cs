@@ -37,4 +37,14 @@ public sealed class OAuthClientCredentialsOptions
     /// Default: 60 seconds.
     /// </summary>
     public TimeSpan ExpiryBuffer { get; set; } = TimeSpan.FromSeconds(60);
+
+    /// <summary>Validate the refresh window before starting replay.</summary>
+    public void Validate()
+    {
+        if (ExpiryBuffer < TimeSpan.Zero || ExpiryBuffer > DateTimeOffset.UtcNow - DateTimeOffset.MinValue)
+        {
+            throw new Microsoft.Extensions.Options.OptionsValidationException(string.Empty,
+                typeof(OAuthClientCredentialsOptions), ["ExpiryBuffer must be non-negative and fit the token refresh timestamp."]);
+        }
+    }
 }

@@ -57,6 +57,23 @@ public static class CassyServiceCollectionExtensions
 
     private static ICassyBuilder AddCoreServices(IServiceCollection services, IConfiguration? configuration)
     {
+        services.AddOptions<CassyOptions>()
+            .Validate(o => o.Sampling.Rate is >= 0 and <= 1, "Sampling.Rate must be between 0 and 1.")
+            .Validate(o => o.Capture.MaxBodySizeBytes >= 0, "Capture.MaxBodySizeBytes cannot be negative.")
+            .Validate(o => o.Capture.MaxResponseBodySizeBytes >= 0, "Capture.MaxResponseBodySizeBytes cannot be negative.")
+            .Validate(o => Enum.IsDefined(o.Pipeline.Mode), "Pipeline.Mode must be Background or Inline.")
+            .Validate(o => Enum.IsDefined(o.Pipeline.FullMode), "Pipeline.FullMode must be Wait, DropWrite or DropOldest.")
+            .Validate(o => o.Pipeline.ChannelCapacity > 0, "Pipeline.ChannelCapacity must be positive.")
+            .Validate(o => o.Pipeline.WorkerCount > 0, "Pipeline.WorkerCount must be positive.")
+            .Validate(o => o.Pipeline.MaxProviderRetries is >= 0 and <= 10, "Pipeline.MaxProviderRetries must be between 0 and 10.")
+            .Validate(o => o.Pipeline.EnqueueTimeout is null || o.Pipeline.EnqueueTimeout.Value.TotalMilliseconds is >= 0 and <= int.MaxValue,
+                "Pipeline.EnqueueTimeout must be between 0 and 2147483647 milliseconds.")
+            .Validate(o => o.Pipeline.EnqueueTimeout is null || o.Pipeline.FullMode == ChannelFullMode.Wait,
+                "Pipeline.EnqueueTimeout requires Pipeline.FullMode = Wait.")
+            .Validate(o => o.Pipeline.ShutdownTimeout.TotalMilliseconds is >= 0 and <= 4294967294,
+                "Pipeline.ShutdownTimeout must be between 0 and 4294967294 milliseconds.")
+            .ValidateOnStart();
+
         services.TryAddSingleton<IRequestPipeline>(static provider =>
         {
             var options = provider.GetRequiredService<IOptions<CassyOptions>>().Value;

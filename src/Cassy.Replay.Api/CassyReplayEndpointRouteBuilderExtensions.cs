@@ -24,12 +24,19 @@ public static class CassyReplayEndpointRouteBuilderExtensions
         var options = endpoints.ServiceProvider.GetRequiredService<CassyReplayApiOptions>();
         configure?.Invoke(options);
 
-        if (options.CompletedJobLimit < 1 || options.MaxParallelism < 1 ||
-            options.MaxRecords < 1 || options.MaxConcurrentJobs < 1 ||
-            !Enum.IsDefined(options.DefaultTimelineMode))
+        if (options.TargetAuthentication?.Provider is null)
         {
-            throw new InvalidOperationException("Invalid replay job limits or default timeline mode.");
+            options.TargetAuthentication?.OAuthClientCredentials?.Validate();
         }
+
+        var errors = new List<string>();
+        if (options.CompletedJobLimit < 1) errors.Add("CompletedJobLimit must be positive.");
+        if (options.MaxParallelism < 1) errors.Add("MaxParallelism must be positive.");
+        if (options.MaxRecords < 1) errors.Add("MaxRecords must be positive.");
+        if (options.MaxConcurrentJobs < 1) errors.Add("MaxConcurrentJobs must be positive.");
+        if (!Enum.IsDefined(options.DefaultTimelineMode)) errors.Add("DefaultTimelineMode must be None or Relative.");
+        if (errors.Count > 0)
+            throw new Microsoft.Extensions.Options.OptionsValidationException(string.Empty, typeof(CassyReplayApiOptions), errors);
 
         if (options.TargetBaseUrl is not null && !ReplayHttp.TryOrigin(options.TargetBaseUrl, out _))
         {
@@ -118,6 +125,11 @@ public static class CassyReplayEndpointRouteBuilderExtensions
         if (request.Take > options.MaxRecords)
         {
             return Results.BadRequest($"take cannot exceed {options.MaxRecords} records.");
+        }
+
+        if (request.Parallelism > options.MaxParallelism)
+        {
+            return Results.BadRequest($"Parallelism cannot exceed {options.MaxParallelism}.");
         }
 
         var mode = request.TimelineMode ?? options.DefaultTimelineMode;
