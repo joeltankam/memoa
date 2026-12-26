@@ -1,11 +1,5 @@
-# editorconfig.org
-
-# top-most EditorConfig file
 root = true
 
-# Default settings:
-# A newline ending every file
-# Use 4 spaces as indentation
 [*]
 charset = utf-8
 insert_final_newline = true
@@ -13,15 +7,15 @@ indent_style = space
 indent_size = 4
 trim_trailing_whitespace = true
 
-# Generated code
-[*{_AssemblyInfo.cs,.notsupported.cs,AsmOffsets.cs}]
-generated_code = true
-
-# JSON files
-[*.json]
+[*.{json,jsonc,yml,yaml,xml,config,props,targets,csproj,slnx,resx,nuspec,http,md}]
 indent_size = 2
 
-# C# files
+[*.sh]
+end_of_line = lf
+
+[*.{cmd,bat}]
+end_of_line = crlf
+
 [*.cs]
 # New line preferences
 csharp_new_line_before_open_brace = all
@@ -288,37 +282,7 @@ dotnet_diagnostic.IDE0082.severity = warning # Convert typeof to nameof
 dotnet_diagnostic.IDE1005.severity = warning # Use conditional delegate call
 dotnet_diagnostic.IDE1006.severity = suggestion # Naming rule violation
 
-# C# test files
-[*{Test.cs,Tests.cs,Should.cs}]
-# Test Analyzers severities
-dotnet_diagnostic.VSTHRD103.severity = none # Use Async naming convention
-dotnet_diagnostic.VSTHRD200.severity = none # Use Async naming convention
-
-# JSON files
-[*.{json}]
-indent_size = 2
-
-# Xml project files
-[*.{csproj,vbproj,vcxproj,vcxproj.filters,proj,nativeproj,locproj}]
-indent_size = 2
-
-# Xml files
-[*.{xml,stylecop,resx,ruleset}]
-indent_size = 2
-
-# Xml config files
-[*.{props,targets,config,nuspec}]
-indent_size = 2
-
-# YAML config files
-[*.{yml,yaml}]
-indent_size = 2
-
-# Shell scripts
-[*.sh]
-end_of_line = lf
-[*.{cmd,bat}]
-end_of_line = crlf
-
-[*.{jsonc,slnx,http,md}]
-indent_size = 2
+[tests/**.cs]
+dotnet_diagnostic.VSTHRD103.severity = none
+dotnet_diagnostic.VSTHRD111.severity = none
+dotnet_diagnostic.VSTHRD200.severity = none

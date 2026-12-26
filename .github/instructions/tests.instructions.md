@@ -7,7 +7,7 @@ applyTo: 'tests/*.Tests/**/*.cs,tests/*.Tests/*.csproj'
 ## Location and structure
 
 - Extend the nearest `tests/<project>.Tests` fixture. SQLite and PostgreSQL share `Cassy.Providers.Sql.Tests`.
-- Reference FluentAssertions and Moq where used. `tests/Directory.Build.props` supplies NUnit, runner dependencies and test analyzers. `Directory.Build.targets` supplies `InternalsVisibleTo`.
+- Keep Moq and HTTP test dependencies in the projects that use them. `tests/Directory.Build.props` supplies NUnit, FluentAssertions, runner dependencies and analyzers. `Directory.Build.targets` supplies `InternalsVisibleTo`.
 - Use an internal `<Type>Tests` class with `[TestFixture(TestOf = typeof(...))]` where applicable. Name tests for the outcome, e.g. `WriteAsync_ShouldCreateDirectoryStructure_WhenMissing`.
 - Use `[Test]` for one behavior, `[TestCase]` for equivalent inputs and `[TestCaseSource]` for constructed cases. Separate arrange, act and assert with blank lines.
 

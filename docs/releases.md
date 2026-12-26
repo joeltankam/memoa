@@ -9,7 +9,7 @@ The build job restores and builds once, packs the solution and checks the exampl
 The test job downloads compiled tests and runs them against disposable services.
 The packages job inspects the archives and smoke-tests the packaged CLI on both
 runtimes. Documentation and version checks run independently. The development version comes from
-[Version.props](../Version.props).
+[Directory.Build.props](../Directory.Build.props).
 
 To inspect packages locally, run these Bash commands from the repository root
 with the .NET 10 SDK, both ASP.NET Core runtimes and an empty output directory.

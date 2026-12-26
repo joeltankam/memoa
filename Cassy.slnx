@@ -16,7 +16,6 @@
     <File Path="global.json" />
     <File Path="NuGet.config" />
     <File Path="README.md" />
-    <File Path="Version.props" />
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/Cassy.Core/Cassy.Core.csproj" />

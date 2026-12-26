@@ -1,5 +1,3 @@
 {
-    "dotnet.defaultSolution": "Cassy.slnx",
-    "cSpell.words": [
-    ]
+  "dotnet.defaultSolution": "Cassy.slnx"
 }

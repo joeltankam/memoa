@@ -1,21 +1,21 @@
 <Project>
   <Import Project="../Directory.Build.props" />
+
   <PropertyGroup>
     <IsTestProject>true</IsTestProject>
     <TargetFrameworks>$(CassyLibraryTargetFrameworks)</TargetFrameworks>
-    <!-- Integration suites share disposable databases across runtimes. -->
+    <!-- Both runtimes share the same disposable databases. -->
     <TestTfmsInParallel>false</TestTfmsInParallel>
-    <RunSettingsFilePath>$(RepositoryRoot)/eng/Tests.runsettings</RunSettingsFilePath>
-    <!-- NUnit handles the synchronization context. -->
-    <NoWarn>$(NoWarn);VSTHRD111</NoWarn>
+    <RunSettingsFilePath>$(MSBuildThisFileDirectory)../eng/Tests.runsettings</RunSettingsFilePath>
   </PropertyGroup>
-  <!-- Include packages needed to run tests using .NET CLI. More information : https://docs.microsoft.com/en-us/dotnet/core/testing/unit-testing-with-nunit -->
+
   <ItemGroup>
-    <PackageReference Include="NUnit" />
-    <PackageReference Include="Microsoft.NET.Test.Sdk" PrivateAssets="all" />
-    <PackageReference Include="NUnit3TestAdapter" PrivateAssets="all" />
     <PackageReference Include="coverlet.collector" PrivateAssets="all" />
+    <PackageReference Include="FluentAssertions" />
     <PackageReference Include="FluentAssertions.Analyzers" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" PrivateAssets="all" />
+    <PackageReference Include="NUnit" />
     <PackageReference Include="NUnit.Analyzers" PrivateAssets="all" />
+    <PackageReference Include="NUnit3TestAdapter" PrivateAssets="all" />
   </ItemGroup>
 </Project>
