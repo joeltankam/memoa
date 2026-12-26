@@ -53,6 +53,70 @@ internal class CassyMiddlewareTests
         return (host, host.GetTestClient(), writerMock);
     }
 
+    [TestCase("abc", false)]
+    [TestCase("abcdef", true)]
+    public async Task UnknownLengthBodyPreservesPosition(string input, bool truncated)
+    {
+        var context = new DefaultHttpContext();
+        context.Request.Method = "POST";
+        context.Request.Path = "/upload";
+        using var source = new MemoryStream(Encoding.UTF8.GetBytes(input)) { Position = 1 };
+        context.Request.Body = source;
+        var options = new CassyOptions { Capture = new() { MaxBodySizeBytes = 3 } };
+        var pipeline = new Mock<IRequestPipeline>();
+        var middleware = new CassyMiddleware(ctx =>
+        {
+            ctx.Request.Body.Position.Should().Be(1);
+            return Task.CompletedTask;
+        }, pipeline.Object, NullLogger<CassyMiddleware>.Instance,
+            Mock.Of<IOptionsMonitor<CassyOptions>>(m => m.CurrentValue == options));
+
+        await middleware.InvokeAsync(context);
+
+        var recording = (RecordedRequest)pipeline.Invocations.Single().Arguments[0];
+        recording.Body!.Text.Should().Be("abc");
+        recording.Body.Truncated.Should().Be(truncated);
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task CaptureFailureStillRunsApplicationOnce(bool requestFailure)
+    {
+        var context = new DefaultHttpContext();
+        context.Request.Method = "POST";
+        context.Request.Path = "/upload";
+        using var output = new MemoryStream();
+        context.Response.Body = output;
+        if (requestFailure)
+        {
+            context.Request.Body = new FaultingStream { Position = 1 };
+            context.Request.ContentLength = 5;
+        }
+        else
+        {
+            var feature = new Mock<Microsoft.AspNetCore.Http.Features.IHttpResponseBodyFeature>();
+            feature.SetupSequence(f => f.Stream).Throws<IOException>().Returns(output);
+            context.Features.Set(feature.Object);
+        }
+
+        var options = new CassyOptions { Capture = new() { IncludeResponse = true, IncludeResponseBody = true } };
+        var middleware = new CassyMiddleware(ctx => ctx.Response.Body.WriteAsync("OK"u8.ToArray()).AsTask(),
+            Mock.Of<IRequestPipeline>(), NullLogger<CassyMiddleware>.Instance,
+            Mock.Of<IOptionsMonitor<CassyOptions>>(m => m.CurrentValue == options));
+        await middleware.InvokeAsync(context);
+        output.ToArray().Should().Equal("OK"u8.ToArray());
+        if (requestFailure)
+        {
+            context.Request.Body.Position.Should().Be(1);
+        }
+    }
+
+    private sealed class FaultingStream : MemoryStream
+    {
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+            => throw new IOException();
+    }
+
     [Test]
     public async Task HeaderOptOutAppliesToBothDirections()
     {

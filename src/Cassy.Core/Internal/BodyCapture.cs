@@ -7,21 +7,22 @@ namespace Cassy.Internal;
 /// <summary>Reads bounded request and response data and applies the same recording policy to both.</summary>
 internal static class BodyCapture
 {
-    public static async Task<RecordedBody> ReadRequestAsync(HttpRequest request, long bodyLength, CassyCaptureOptions options)
+    public static async Task<RecordedBody?> ReadRequestAsync(HttpRequest request, long? bodyLength, CassyCaptureOptions options)
     {
         request.EnableBuffering();
 
-        // Content-Length is known. Grow in chunks for large declarations and never
-        // read beyond the capture limit just to determine whether truncation occurred.
-        var limit = (int)Math.Min(bodyLength, Math.Max(0, options.MaxBodySizeBytes));
+        // Probe one extra byte only when the declared length cannot tell us about truncation.
+        var limit = options.MaxBodySizeBytes;
+        var readLimit = bodyLength is long length ? Math.Min(length, limit) : (long)limit + 1;
         var buffer = new ArrayBufferWriter<byte>();
         var stream = request.Body;
-        stream.Position = 0;
+        var position = stream.Position;
         try
         {
-            while (buffer.WrittenCount < limit)
+            stream.Position = 0;
+            while (buffer.WrittenCount < readLimit)
             {
-                var chunk = Math.Min(81920, limit - buffer.WrittenCount);
+                var chunk = (int)Math.Min(81920, readLimit - buffer.WrittenCount);
                 var memory = buffer.GetMemory(chunk)[..chunk];
                 var read = await stream.ReadAsync(memory, request.HttpContext.RequestAborted).ConfigureAwait(false);
                 if (read == 0)
@@ -34,10 +35,17 @@ internal static class BodyCapture
         }
         finally
         {
-            stream.Position = 0;
+            stream.Position = position;
         }
 
-        return BuildBody(buffer.WrittenSpan, bodyLength, bodyLength > buffer.WrittenCount,
+        if (bodyLength is null && buffer.WrittenCount == 0)
+        {
+            return null;
+        }
+
+        var captured = Math.Min(limit, buffer.WrittenCount);
+        var observed = bodyLength ?? buffer.WrittenCount;
+        return BuildBody(buffer.WrittenSpan[..captured], observed, observed > captured,
             request.ContentType, options, options.MaxBodySizeBytes);
     }
 

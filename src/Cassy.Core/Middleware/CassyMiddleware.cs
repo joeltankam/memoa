@@ -59,12 +59,22 @@ internal sealed class CassyMiddleware
             activity?.SetTag("cassy.correlation_id", correlationId);
         }
 
-        var bodyLength = capture.IncludeBody ? request.ContentLength.GetValueOrDefault() : 0L;
         var captureResponseBody = capture.IncludeResponse && capture.IncludeResponseBody;
-        var excludeBodies = (bodyLength > 0 || captureResponseBody) && GlobMatcher.IsMatchAny(path, capture.BodyExcludePathPatterns);
-        var body = bodyLength > 0 && !excludeBodies
-            ? await BodyCapture.ReadRequestAsync(request, bodyLength, capture).ConfigureAwait(false)
-            : null;
+        var excludeBodies = GlobMatcher.IsMatchAny(path, capture.BodyExcludePathPatterns);
+        RecordedBody? body = null;
+        try
+        {
+            if (capture.IncludeBody && !excludeBodies && request.ContentLength != 0 &&
+                context.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpRequestBodyDetectionFeature>()?.CanHaveBody != false)
+            {
+                body = await BodyCapture.ReadRequestAsync(request, request.ContentLength, capture).ConfigureAwait(false);
+            }
+        }
+        catch (Exception ex) when (!context.RequestAborted.IsCancellationRequested)
+        {
+            _logger.LogWarning(ex, "Failed to capture request body for {RequestId}", requestId);
+        }
+
         var headers = capture.IncludeHeaders ? CaptureMetadata.GetHeaders(request.Headers, capture) : null;
 
         RecordedResponse? response = null;
@@ -133,13 +143,29 @@ internal sealed class CassyMiddleware
         HttpContext context, CassyCaptureOptions options, bool captureBody)
     {
         var response = context.Response;
-        var originalBody = captureBody ? response.Body : null;
-        using var stream = originalBody is null ? null : new ResponseCaptureStream(originalBody, options.MaxResponseBodySizeBytes);
-        if (stream is not null)
+        Stream? originalBody = null;
+        ResponseCaptureStream? wrapper = null;
+        if (captureBody)
         {
-            response.Body = stream;
+            try
+            {
+                originalBody = response.Body;
+                wrapper = new ResponseCaptureStream(originalBody, options.MaxResponseBodySizeBytes);
+                response.Body = wrapper;
+            }
+            catch (Exception ex)
+            {
+                if (wrapper is not null)
+                {
+                    await wrapper.DisposeAsync().ConfigureAwait(false);
+                }
+                wrapper = null;
+                originalBody = null;
+                _logger.LogWarning(ex, "Failed to set up response body capture");
+            }
         }
 
+        using var stream = wrapper;
         var started = Stopwatch.GetTimestamp();
         TimeSpan elapsed;
         try
