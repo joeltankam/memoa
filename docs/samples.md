@@ -22,17 +22,17 @@ The [local sample](../samples/Cassy.Sample.Local/Program.cs) also powers the
 
 The [replay sample](../samples/Cassy.Sample.Replay/Program.cs) requires a
 `ReplayKey` environment variable. Supply a private value through your shell
-or secret provider. Leave `ReplayTarget` unset for preview-only operation.
+or secret provider. Trust the local ASP.NET Core development certificate with `dotnet dev-certs https --trust`. Leave `ReplayTarget` unset for preview-only operation.
 
 ```bash
-dotnet run --project samples/Cassy.Sample.Replay -- --urls http://127.0.0.1:5081
+dotnet run --project samples/Cassy.Sample.Replay
 ```
 
 Send a request from another terminal, then use the [API examples](replay-api.md)
 to list recordings and preview the job.
 
 ```bash
-curl -X POST http://127.0.0.1:5081/api/test
+curl -X POST https://localhost:5081/api/test
 ```
 
 The sample stores files in `samples/Cassy.Sample.Replay/captured-requests`.

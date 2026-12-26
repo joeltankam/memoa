@@ -4,6 +4,8 @@ using Cassy.Providers.File;
 
 var builder = WebApplication.CreateBuilder(args);
 
+builder.WebHost.ConfigureKestrel(server => server.ListenLocalhost(5081, listener => listener.UseHttps()));
+
 var captureDir = Path.Combine(builder.Environment.ContentRootPath, "captured-requests");
 
 // Configure Cassy capture with file provider

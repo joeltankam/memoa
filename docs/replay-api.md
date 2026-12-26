@@ -2,7 +2,7 @@
 
 [Documentation](README.md) / [Replay and operations](README.md#replay-and-operations)
 
-Host the replay API on a private management endpoint. Anyone who can list
+Bind the replay API to a private HTTPS listener. Load `ReplayKey` from a secret store or protected environment variable. Keep secrets out of source control. Anyone who can list
 recordings can read their captured contents. Anyone who can run a job can
 repeat state-changing requests.
 
@@ -70,10 +70,10 @@ These examples use the [replay sample](samples.md#replay-api) and a shell variab
 called `ReplayKey`. The default prefix is `/replay`. Change `RoutePrefix` to mount elsewhere.
 
 ```bash
-curl -H "X-Api-Key: $ReplayKey" 'http://127.0.0.1:5081/replay?methods=POST&take=5'
+curl -H "X-Api-Key: $ReplayKey" 'https://localhost:5081/replay?methods=POST&take=5'
 curl -i -H "X-Api-Key: $ReplayKey" -H 'Content-Type: application/json' \
   -d '{"dryRun":true,"methods":["POST"],"pathPattern":"/api/**","take":5,"deduplicateById":true}' \
-  http://127.0.0.1:5081/replay/run
+  https://localhost:5081/replay/run
 ```
 
 | Endpoint | Result |
@@ -93,7 +93,7 @@ The HTTP 202 response includes a `jobId` and a relative `Location` such as
 
 ```bash
 job=4171bfe4-fc78-49ba-bae4-8acb4c361809
-curl -H "X-Api-Key: $ReplayKey" "http://127.0.0.1:5081/replay/jobs/$job"
+curl -H "X-Api-Key: $ReplayKey" "https://localhost:5081/replay/jobs/$job"
 ```
 
 While a job is `Running`, `completedAtUtc` and `result` are null. A preview of one valid recording can finish like this.
@@ -115,7 +115,7 @@ While a job is `Running`, `completedAtUtc` and `result` are null. A preview of o
 To stop a running job, use its cancellation endpoint.
 
 ```bash
-curl -X POST -H "X-Api-Key: $ReplayKey" "http://127.0.0.1:5081/replay/jobs/$job/cancel"
+curl -X POST -H "X-Api-Key: $ReplayKey" "https://localhost:5081/replay/jobs/$job/cancel"
 ```
 
 History is local to the process. A restart clears it. `CompletedJobLimit` retains the most recent 100 finished jobs by default.
