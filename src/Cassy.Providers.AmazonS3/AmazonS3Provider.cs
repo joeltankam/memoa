@@ -37,6 +37,7 @@ public sealed class AmazonS3Provider : IRequestWriter, IRequestReader
 
     public async ValueTask WriteAsync(RecordedRequest request, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         await EnsureBucketAsync(cancellationToken).ConfigureAwait(false);
 
         var key = FormatKey(request);

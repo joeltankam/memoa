@@ -12,6 +12,37 @@ namespace Cassy.Tests;
 internal class BackgroundRequestPipelineTests
 {
     [Test]
+    public async Task ShutdownDeadlineCancelsPendingProviderWrite()
+    {
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var cancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var writer = new Mock<IRequestWriter>();
+        writer.Setup(w => w.WriteAsync(It.IsAny<RecordedRequest>(), It.IsAny<CancellationToken>()))
+            .Returns(async (RecordedRequest _, CancellationToken token) =>
+            {
+                started.SetResult();
+                try
+                {
+                    await Task.Delay(Timeout.Infinite, token);
+                }
+                catch (OperationCanceledException) when (token.IsCancellationRequested)
+                {
+                    cancelled.TrySetResult();
+                    throw;
+                }
+            });
+        var options = new CassyOptions { Pipeline = new() { ShutdownTimeout = TimeSpan.Zero } };
+        using var pipeline = new BackgroundRequestPipeline([writer.Object], Options.Create(options),
+            NullLogger<BackgroundRequestPipeline>.Instance);
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        await pipeline.StartAsync(deadline.Token);
+        await pipeline.SubmitAsync(CreateRecordedRequest(), deadline.Token);
+        await started.Task.WaitAsync(deadline.Token);
+        await pipeline.StopAsync(deadline.Token);
+        await cancelled.Task.WaitAsync(deadline.Token);
+    }
+
+    [Test]
     public async Task SubmitAsync_ShouldDeliverRequestToProvider()
     {
         var delivered = new TaskCompletionSource<RecordedRequest>();

@@ -34,6 +34,7 @@ public sealed class RedisProvider : IRequestWriter, IRequestReader
 
     public async ValueTask WriteAsync(RecordedRequest request, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         var db = _redis.GetDatabase(_options.Database);
         var streamKey = GetStreamKey();
 
@@ -48,14 +49,12 @@ public sealed class RedisProvider : IRequestWriter, IRequestReader
             new("data", json)
         };
 
-        if (_options.MaxLength.HasValue)
-        {
-            await db.StreamAddAsync(streamKey, entries, maxLength: _options.MaxLength.Value, useApproximateMaxLength: true).ConfigureAwait(false);
-        }
-        else
-        {
-            await db.StreamAddAsync(streamKey, entries).ConfigureAwait(false);
-        }
+        // StackExchange.Redis cannot retract an issued command. Stop waiting on cancellation.
+        cancellationToken.ThrowIfCancellationRequested();
+        var write = _options.MaxLength is int limit
+            ? db.StreamAddAsync(streamKey, entries, maxLength: limit, useApproximateMaxLength: true)
+            : db.StreamAddAsync(streamKey, entries);
+        await write.WaitAsync(cancellationToken).ConfigureAwait(false);
 
         _logger.LogDebug("Wrote captured request {RequestId} to Redis stream {StreamKey}", request.Id, streamKey);
     }

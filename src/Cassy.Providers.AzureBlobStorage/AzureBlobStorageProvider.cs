@@ -32,6 +32,7 @@ public sealed class AzureBlobStorageProvider : IRequestWriter, IRequestReader
 
     public async ValueTask WriteAsync(RecordedRequest request, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         await EnsureContainerAsync(cancellationToken).ConfigureAwait(false);
 
         var blobName = FormatBlobName(request);
@@ -59,13 +60,15 @@ public sealed class AzureBlobStorageProvider : IRequestWriter, IRequestReader
             prefix: prefix,
             cancellationToken: cancellationToken).ConfigureAwait(false))
         {
+            cancellationToken.ThrowIfCancellationRequested();
             RecordedRequest? request;
             try
             {
                 var blobClient = _containerClient.GetBlobClient(blobItem.Name);
-                var response = await blobClient.DownloadContentAsync(cancellationToken).ConfigureAwait(false);
-                request = JsonSerializer.Deserialize<RecordedRequest>(
-                    response.Value.Content.ToMemory().Span, JsonOptions);
+                var response = await blobClient.DownloadStreamingAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
+                using var download = response.Value;
+                request = await JsonSerializer.DeserializeAsync<RecordedRequest>(
+                    download.Content, JsonOptions, cancellationToken).ConfigureAwait(false);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {

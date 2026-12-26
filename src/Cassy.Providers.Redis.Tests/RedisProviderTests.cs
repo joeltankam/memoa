@@ -63,6 +63,22 @@ internal class RedisProviderTests
 
     // ── WriteAsync ────────────────────────────────────────────────────────────
 
+    [TestCase(null)]
+    [TestCase(100)]
+    public async Task CancellationStopsWaitingForPendingStreamWrite(int? maxLength)
+    {
+        var (provider, db, _) = CreateProvider(new RedisProviderOptions { MaxLength = maxLength });
+        var pending = new TaskCompletionSource<RedisValue>(TaskCreationOptions.RunContinuationsAsynchronously);
+        db.Setup(d => d.StreamAddAsync(It.IsAny<RedisKey>(), It.IsAny<NameValueEntry[]>(),
+            It.IsAny<RedisValue?>(), maxLength, It.IsAny<bool>(), It.IsAny<CommandFlags>())).Returns(pending.Task);
+        using var stop = new CancellationTokenSource();
+        var write = provider.WriteAsync(CreateRequest(), stop.Token).AsTask();
+        stop.Cancel();
+        Func<Task> wait = () => write.WaitAsync(TimeSpan.FromSeconds(5));
+        await wait.Should().ThrowAsync<OperationCanceledException>();
+        pending.SetResult(RedisValue.Null);
+    }
+
     [Test]
     public async Task WriteAsync_ShouldAddEntriesToStream()
     {

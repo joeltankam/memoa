@@ -55,6 +55,18 @@ internal class AmazonS3ProviderTests
     // ── WriteAsync ────────────────────────────────────────────────────────────
 
     [Test]
+    public async Task CancelledOperationsDoNotStartStorageWork()
+    {
+        var provider = CreateProvider().Provider;
+        var token = new CancellationToken(canceled: true);
+        Func<Task> write = () => provider.WriteAsync(CreateRequest(), token).AsTask();
+        await write.Should().ThrowAsync<OperationCanceledException>();
+        await using var records = provider.ReadAsync(new RequestQuery(), token).GetAsyncEnumerator();
+        Func<Task> read = () => records.MoveNextAsync().AsTask();
+        await read.Should().ThrowAsync<OperationCanceledException>();
+    }
+
+    [Test]
     public async Task WriteAsync_ShouldPutObjectWithExpectedKey()
     {
         // Arrange

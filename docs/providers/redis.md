@@ -29,6 +29,7 @@ disables trimming. The bound is approximate and does not guarantee a time window
 
 The reader fetches 128 entries per page in stream order. Filters compare capture
 timestamps in the payload because queued requests can be persisted later.
+Cancellation stops waiting for a write. Redis can still apply a command already sent.
 Retries can append the same ID twice. Use `--deduplicate` when appropriate.
 
 [Delivery guarantees](../pipeline.md)
