@@ -32,8 +32,8 @@ jobs:
 
       - name: Validate release version selection
         run: |
-          diff -u <(printf 'CassyReleasePrefix=1.2.3\nVersionSuffix=\nIsCIBuild=true\n') <(bash eng/release-version.sh v1.2.3)
-          diff -u <(printf 'CassyReleasePrefix=1.2.3\nVersionSuffix=-rc.1\nIsCIBuild=true\n') <(bash eng/release-version.sh v1.2.3-rc.1)
+          diff -u <(printf 'VersionPrefix=1.2.3\nVersionSuffix=\n') <(bash eng/release-version.sh v1.2.3)
+          diff -u <(printf 'VersionPrefix=1.2.3\nVersionSuffix=rc.1\n') <(bash eng/release-version.sh v1.2.3-rc.1)
           for invalid in v1.2 v01.2.3 v1.2.3-01 v1.2.3+build v1.2.3-rc..1; do
             if bash eng/release-version.sh "$invalid" 2>/dev/null; then exit 1; fi
           done

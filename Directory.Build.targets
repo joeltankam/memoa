@@ -4,7 +4,7 @@
     <RepositoryUrl>$(PackageProjectUrl)</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <PackageReadmeFile>README.md</PackageReadmeFile>
-    <PackageReleaseNotes Condition="'$(CassyReleasePrefix)' != ''">$(PackageProjectUrl)/releases/tag/v$(Version)</PackageReleaseNotes>
+    <PackageReleaseNotes Condition="'$(GITHUB_REF_TYPE)' == 'tag'">$(PackageProjectUrl)/releases/tag/$(GITHUB_REF_NAME)</PackageReleaseNotes>
   </PropertyGroup>
   <ItemGroup Condition="'$(IsPackable)' == 'true'">
     <None Include="$(MSBuildThisFileDirectory)eng/README.md" Pack="true" PackagePath="/" />

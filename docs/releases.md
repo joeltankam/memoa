@@ -8,8 +8,20 @@ Pull requests and pushes to `master` run [CI](../.github/workflows/ci.yml).
 The build job restores and builds once, packs the solution and checks the examples.
 The test job downloads compiled tests and runs them against disposable services.
 The packages job inspects the archives and smoke-tests the packaged CLI on both
-runtimes. Documentation and version checks run independently. The development version comes from
-[Directory.Build.props](../Directory.Build.props).
+runtimes. Documentation and version checks run independently.
+
+The .NET SDK combines `VersionPrefix` and `VersionSuffix` into `Version`.
+All Cassy packages use that version. [Directory.Build.props](../Directory.Build.props)
+sets development defaults only when neither a prefix nor a full version is supplied.
+
+| Build | VersionPrefix | VersionSuffix | NuGet version |
+| --- | --- | --- | --- |
+| Local or branch build | `0.0.1` | `pre` | `0.0.1-pre` |
+| Tag `v1.2.3-rc.1` | `1.2.3` | `rc.1` | `1.2.3-rc.1` |
+| Tag `v1.2.3` | `1.2.3` | Empty | `1.2.3` |
+
+For a one-off local build, use `dotnet pack -c Release -p:Version=1.2.3-beta.2`.
+If you build and pack separately, supply the same version to both commands.
 
 To inspect packages locally, run these Bash commands from the repository root
 with the .NET 10 SDK, both ASP.NET Core runtimes and an empty output directory.
@@ -25,7 +37,8 @@ dotnet tool install Cassy.Replay.Cli --tool-path ./artifacts/tools --source ./ar
 
 The [version script](../eng/release-version.sh) accepts `vMAJOR.MINOR.PATCH`
 with an optional prerelease suffix. For example, `v1.2.3-rc.1` selects
-`1.2.3-rc.1` for packages and `1.2.3` for the assembly version. Build metadata
+`1.2.3-rc.1` for packages. The SDK derives numeric assembly and file versions
+from the version core and retains the suffix in the informational version. Build metadata
 and leading zeros in numeric identifiers are rejected.
 
 This local example checks the version without creating a tag or publishing.
@@ -35,7 +48,7 @@ This local example checks the version without creating a tag or publishing.
   set -e
   settings=$(bash eng/release-version.sh v1.2.3-rc.1)
   while IFS= read -r setting; do export "$setting"; done <<< "$settings"
-  dotnet msbuild src/Cassy.Core/Cassy.Core.csproj -getProperty:Version
+  dotnet msbuild src/Cassy.Core/Cassy.Core.csproj -getProperty:Version,PackageVersion
   dotnet pack src/Cassy.Replay.Cli -c Release -o ./artifacts/rc
 )
 ```

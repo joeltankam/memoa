@@ -12,4 +12,5 @@ fi
 
 version=${tag#v}
 prefix=${version%%-*}
-printf 'CassyReleasePrefix=%s\nVersionSuffix=%s\nIsCIBuild=true\n' "$prefix" "${version#"$prefix"}"
+suffix=${version#"$prefix"}
+printf 'VersionPrefix=%s\nVersionSuffix=%s\n' "$prefix" "${suffix#-}"

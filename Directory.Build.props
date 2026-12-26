@@ -15,14 +15,10 @@
     <IsPublishable>false</IsPublishable>
   </PropertyGroup>
 
-  <PropertyGroup Label="Version">
-    <!-- eng/release-version.sh supplies the numeric prefix and optional leading-hyphen suffix. -->
-    <VersionPrefix Condition="'$(CassyReleasePrefix)' == ''">0.0.1</VersionPrefix>
-    <VersionPrefix Condition="'$(CassyReleasePrefix)' != ''">$(CassyReleasePrefix)</VersionPrefix>
-    <VersionSuffix Condition="'$(VersionSuffix)' == '' and '$(IsCIBuild)' != 'true'">-pre</VersionSuffix>
-    <Version>$(VersionPrefix)$(VersionSuffix)</Version>
-    <AssemblyVersion>$(VersionPrefix)</AssemblyVersion>
-    <FileVersion Condition="'$(BuildCounter)' != ''">$(VersionPrefix).$(BuildCounter)</FileVersion>
+  <!-- Tagged builds supply VersionPrefix and an optional VersionSuffix. -->
+  <PropertyGroup Label="Development version" Condition="'$(VersionPrefix)' == '' and '$(Version)' == ''">
+    <VersionPrefix>0.0.1</VersionPrefix>
+    <VersionSuffix Condition="'$(VersionSuffix)' == ''">pre</VersionSuffix>
   </PropertyGroup>
 
   <PropertyGroup Label="Metadata">
