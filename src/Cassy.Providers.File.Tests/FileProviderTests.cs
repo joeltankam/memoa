@@ -219,6 +219,7 @@ internal class FileProviderTests
     }
 
     [Test]
+    [Repeat(10)]
     public async Task ConcurrentRetriesPublishOnlyCompleteJson()
     {
         _options.FileNameFormat = "{id}.json";

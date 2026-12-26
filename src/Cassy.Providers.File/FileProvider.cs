@@ -12,6 +12,11 @@ public sealed class FileProvider : IRequestWriter, IRequestReader
     private readonly FileProviderOptions _options;
     private readonly ILogger<FileProvider> _logger;
 
+    // Concurrent replacements of the same destination can fail with access denied on Windows.
+    // Bound the lock count and keep serialization and temporary file I/O outside the gate.
+    private static readonly SemaphoreSlim[] PublishGates = Enumerable.Range(0, 64)
+        .Select(static _ => new SemaphoreSlim(1, 1)).ToArray();
+
     private static readonly JsonSerializerOptions WriteOptions = new()
     {
         WriteIndented = true,
@@ -65,8 +70,18 @@ public sealed class FileProvider : IRequestWriter, IRequestReader
                 await JsonSerializer.SerializeAsync(stream, request, jsonOptions, cancellationToken).ConfigureAwait(false);
             }
 
-            cancellationToken.ThrowIfCancellationRequested();
-            System.IO.File.Move(temporary, fullPath, overwrite: true);
+            var hash = StringComparer.OrdinalIgnoreCase.GetHashCode(fullPath);
+            var gate = PublishGates[(uint)hash % PublishGates.Length];
+            await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                System.IO.File.Move(temporary, fullPath, overwrite: true);
+            }
+            finally
+            {
+                gate.Release();
+            }
         }
         catch
         {
