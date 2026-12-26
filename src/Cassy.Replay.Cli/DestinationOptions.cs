@@ -73,41 +73,35 @@ internal sealed class DestinationOptions
         var secret = parse.GetValue(_secret);
         var scope = parse.GetValue(_scope);
         var oauth = endpoint is not null || client is not null || secret is not null || scope is not null;
-        if ((token is not null ? 1 : 0) + (header is not null ? 1 : 0) + (oauth ? 1 : 0) > 1)
-        {
-            throw new UsageException("Choose one authentication method.");
-        }
+        if (token is null && header is null && !oauth) return null;
 
+        var auth = new ReplayAuthentication { BearerToken = token };
         if (oauth)
         {
-            if (!ReplayHttp.TryUrl(endpoint, out _) || string.IsNullOrWhiteSpace(client) || string.IsNullOrWhiteSpace(secret))
+            auth.OAuthClientCredentials = new()
             {
-                throw new UsageException("OAuth requires a token URL, client ID and client secret.");
-            }
-
-            return new ReplayAuthentication
-            {
-                OAuthClientCredentials = new() { TokenEndpoint = endpoint!, ClientId = client, ClientSecret = secret, Scope = scope }
+                TokenEndpoint = endpoint ?? "", ClientId = client ?? "", ClientSecret = secret ?? "", Scope = scope
             };
         }
 
         if (header is not null)
         {
             var parts = header.Split(':', 2, StringSplitOptions.TrimEntries);
-            if (parts.Length != 2 || parts.Any(string.IsNullOrWhiteSpace) || header.Contains('\r') || header.Contains('\n'))
-            {
+            if (parts.Length != 2 || header.Any(char.IsControl))
                 throw new UsageException("--auth-header must be Name:Value.");
-            }
 
-            using var check = new HttpRequestMessage();
-            if (!check.Headers.TryAddWithoutValidation(parts[0], parts[1]))
-            {
-                throw new UsageException("Invalid authentication header name.");
-            }
-
-            return new ReplayAuthentication { HeaderName = parts[0], HeaderValue = parts[1] };
+            auth.HeaderName = parts[0];
+            auth.HeaderValue = parts[1];
         }
 
-        return token is null ? null : new ReplayAuthentication { BearerToken = token };
+        try
+        {
+            auth.Validate();
+            return auth;
+        }
+        catch (ArgumentException ex)
+        {
+            throw new UsageException(ex.Message);
+        }
     }
 }

@@ -80,6 +80,16 @@ internal class CassyApiKeyEndpointFilterTests
     // ── Tests ─────────────────────────────────────────────────────────────────
 
     [Test]
+    public async Task ConflictingTargetCredentialsFailAtMapping()
+    {
+        Func<Task> start = () => CreateTestHost(o => o.TargetAuthentication = new()
+        {
+            BearerToken = "token", HeaderName = "X-Key", HeaderValue = "key"
+        });
+        await start.Should().ThrowAsync<ArgumentException>().WithMessage("*only one*");
+    }
+
+    [Test]
     public async Task NegativeOAuthRefreshBufferFailsWhenMappingRoutes()
     {
         Func<Task> start = () => CreateTestHost(options => options.TargetAuthentication = new()

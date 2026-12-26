@@ -24,10 +24,7 @@ public static class CassyReplayEndpointRouteBuilderExtensions
         var options = endpoints.ServiceProvider.GetRequiredService<CassyReplayApiOptions>();
         configure?.Invoke(options);
 
-        if (options.TargetAuthentication?.Provider is null)
-        {
-            options.TargetAuthentication?.OAuthClientCredentials?.Validate();
-        }
+        options.TargetAuthentication?.Validate();
 
         var errors = new List<string>();
         if (options.CompletedJobLimit < 1) errors.Add("CompletedJobLimit must be positive.");

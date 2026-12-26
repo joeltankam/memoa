@@ -11,8 +11,14 @@ public sealed class StaticBearerTokenProvider : IReplayAuthenticationProvider
 
     public StaticBearerTokenProvider(string token)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(token);
+        ValidateToken(token);
         _token = token;
+    }
+
+    internal static void ValidateToken(string token)
+    {
+        if (string.IsNullOrWhiteSpace(token) || token.Any(c => c < '!' || c > '~'))
+            throw new ArgumentException("Bearer token must contain visible ASCII characters only.");
     }
 
     public ValueTask AuthenticateAsync(HttpRequestMessage message, CancellationToken cancellationToken)

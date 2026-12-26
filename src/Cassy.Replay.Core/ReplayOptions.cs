@@ -67,6 +67,6 @@ public sealed class ReplayOptions
         if (errors.Count > 0)
             throw new Microsoft.Extensions.Options.OptionsValidationException(string.Empty, typeof(ReplayOptions), errors);
 
-        if (Authentication?.Provider is null) Authentication?.OAuthClientCredentials?.Validate();
+        Authentication?.Validate();
     }
 }

@@ -543,10 +543,52 @@ internal class RequestReplayerTests
         handler.CapturedBodies.Single().Should().BeNull();
     }
 
+    [TestCase(1)]
+    [TestCase(2)]
+    [TestCase(4)]
+    [TestCase(8)]
+    [TestCase(3)]
+    [TestCase(5)]
+    [TestCase(9)]
+    [TestCase(6)]
+    [TestCase(10)]
+    [TestCase(12)]
+    public void AuthenticationAcceptsEachMethodAndRejectsEachPair(int methods)
+    {
+        var auth = new ReplayAuthentication
+        {
+            Provider = (methods & 1) == 0 ? null : new StaticBearerTokenProvider("token"),
+            OAuthClientCredentials = (methods & 2) == 0 ? null : new()
+            {
+                TokenEndpoint = "https://issuer.invalid/token", ClientId = "client", ClientSecret = "secret"
+            },
+            BearerToken = (methods & 4) == 0 ? null : "token",
+            HeaderName = (methods & 8) == 0 ? null : "X-Key",
+            HeaderValue = (methods & 8) == 0 ? null : "key",
+            ConfigureRequest = _ => { }
+        };
+        Action validate = auth.Validate;
+        if (methods is 1 or 2 or 4 or 8) validate.Should().NotThrow();
+        else validate.Should().Throw<ArgumentException>().WithMessage("*only one*");
+    }
+
+    [TestCase(null, "value")]
+    [TestCase("X-Key", null)]
+    [TestCase("Bad Name", "value")]
+    [TestCase("X-Key", "value\r\nInjected: yes")]
+    public void RejectsInvalidCredentialsBeforeReplay(string? name, string? value)
+    {
+        Action create = () => CreateReplayer(new FakeHttpMessageHandler(), new ReplayOptions
+        {
+            Authentication = new() { HeaderName = name, HeaderValue = value }
+        });
+        create.Should().Throw<ArgumentException>();
+    }
+
     // ── Authentication ────────────────────────────────────────────────────────
 
     [Test]
-    public async Task ReplayAsync_CustomProviderPrecedesOAuthAndStaticCredentialsAndCallbackRunsLast()
+    public async Task ReplayAsync_CallbackRunsAfterCustomProvider()
     {
         var handler = new FakeHttpMessageHandler();
         string? configuredToken = null;
@@ -555,10 +597,6 @@ internal class RequestReplayerTests
             Authentication = new ReplayAuthentication
             {
                 Provider = new StaticBearerTokenProvider("provider-token"),
-                OAuthClientCredentials = new OAuthClientCredentialsOptions(),
-                BearerToken = "static-token",
-                HeaderName = "X-Credential",
-                HeaderValue = "static-value",
                 ConfigureRequest = message =>
                 {
                     configuredToken = message.Headers.Authorization?.Parameter;

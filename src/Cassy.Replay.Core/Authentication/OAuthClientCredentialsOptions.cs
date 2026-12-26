@@ -46,5 +46,9 @@ public sealed class OAuthClientCredentialsOptions
             throw new Microsoft.Extensions.Options.OptionsValidationException(string.Empty,
                 typeof(OAuthClientCredentialsOptions), ["ExpiryBuffer must be non-negative and fit the token refresh timestamp."]);
         }
+        if (!ReplayHttp.TryUrl(TokenEndpoint, out var url) || url.Fragment.Length != 0)
+            throw new ArgumentException("TokenEndpoint must be an absolute HTTP(S) URL without credentials or fragment.");
+        ArgumentException.ThrowIfNullOrWhiteSpace(ClientId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(ClientSecret);
     }
 }

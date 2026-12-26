@@ -11,8 +11,7 @@ public sealed class StaticHeaderProvider : IReplayAuthenticationProvider
 
     public StaticHeaderProvider(string headerName, string headerValue)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(headerName);
-        ArgumentException.ThrowIfNullOrWhiteSpace(headerValue);
+        ValidateHeader(headerName, headerValue);
         _headerName = headerName;
         _headerValue = headerValue;
     }
@@ -21,6 +20,15 @@ public sealed class StaticHeaderProvider : IReplayAuthenticationProvider
     {
         SetHeader(message, _headerName, _headerValue);
         return ValueTask.CompletedTask;
+    }
+
+    internal static void ValidateHeader(string name, string value)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        ArgumentException.ThrowIfNullOrWhiteSpace(value);
+        using var check = new HttpRequestMessage();
+        if (value.Any(char.IsControl) || !check.Headers.TryAddWithoutValidation(name, value))
+            throw new ArgumentException("Invalid authentication header name or value.");
     }
 
     internal static void SetHeader(HttpRequestMessage message, string name, string value)
