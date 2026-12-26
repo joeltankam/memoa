@@ -236,3 +236,47 @@ jobs:
             dotnet nuget push "$package" --source https://api.nuget.org/v3/index.json \
               --api-key "$NUGET_API_KEY" --skip-duplicate
           done
+
+  release:
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          name: nupkgs
+          path: nupkgs
+
+      - name: Publish GitHub Release with notes and packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="$GITHUB_REF_NAME"
+          version="${tag#v}"
+          flags=()
+          if [[ "$version" == *-* ]]; then
+            flags+=(--prerelease --latest=false)
+          fi
+
+          # Include direct commits even when GitHub has no merged PRs to summarize.
+          range=HEAD
+          previous=$(git describe --tags --abbrev=0 --match 'v[0-9]*' HEAD^ 2>/dev/null || true)
+          if [[ -n "$previous" ]]; then range="$previous..HEAD"; fi
+          {
+            echo "Install [Cassy.Core](https://www.nuget.org/packages/Cassy.Core/$version) or the [replay CLI](https://www.nuget.org/packages/Cassy.Replay.Cli/$version)."
+            echo
+            echo '## Commits'
+            git log --no-merges --max-count=100 --format='- %s (%h)' "$range"
+            echo
+          } > release-notes.md
+
+          (cd nupkgs && sha256sum *.nupkg > SHA256SUMS)
+          gh release create "$tag" --verify-tag --title "Cassy $version" \
+            --generate-notes --notes "$(cat release-notes.md)" "${flags[@]}" \
+            nupkgs/*.nupkg nupkgs/SHA256SUMS

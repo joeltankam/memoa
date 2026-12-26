@@ -71,3 +71,17 @@ This local example checks the version without creating a tag or publishing.
 If a push fails partway through, confirm any existing versions came from the
 same run before rerunning failed jobs. NuGet skips duplicates. Use a new version
 for corrections and never move a release tag.
+
+## GitHub Releases
+
+After the NuGet pushes succeed, the release job attaches the same packages
+and a `SHA256SUMS` file to the existing tag's release using GitHub's built-in
+token. The notes include package links, up to 100 non-merge commits since
+the preceding version tag and GitHub's generated pull request and contributor
+notes. [Release categories](../.github/release.yml) use PR labels. Unlabelled
+PRs appear under Other changes.
+
+A suffix such as `-rc.1` marks a prerelease and keeps it out of Latest.
+GitHub determines Latest for stable versions. If asset upload fails, inspect
+any draft for the tag before retrying the failed job. Avoid republishing
+packages to repair a GitHub Release.
