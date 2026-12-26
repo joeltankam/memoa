@@ -41,6 +41,7 @@ public sealed class ReplayAuthentication
     /// OAuth client credentials configuration for dynamic token acquisition.
     /// </summary>
     public OAuthClientCredentialsOptions? OAuthClientCredentials { get; set; }
+
     /// <summary>Validate one optional credential method plus an optional request callback.</summary>
     public void Validate()
     {

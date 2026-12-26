@@ -38,10 +38,10 @@ public sealed class OAuthClientCredentialsOptions
     /// </summary>
     public TimeSpan ExpiryBuffer { get; set; } = TimeSpan.FromSeconds(60);
 
-    /// <summary>Validate the refresh window before starting replay.</summary>
     /// <summary>Permit an HTTP token endpoint for isolated development only.</summary>
     public bool AllowInsecureHttp { get; set; }
 
+    /// <summary>Validate endpoint, credentials and refresh window before replay.</summary>
     public void Validate()
     {
         if (ExpiryBuffer < TimeSpan.Zero || ExpiryBuffer >= TimeSpan.FromSeconds(int.MaxValue))

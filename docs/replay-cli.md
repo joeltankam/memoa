@@ -69,7 +69,10 @@ Supply an HTTP or HTTPS origin without a path. Requests carry
 a cookie jar. Replay strips recorded Authorization, Proxy-Authorization, Cookie,
 X-Api-Key, the configured target authentication header and connection-specific
 headers. Other custom headers may still contain credentials. Review your
-[capture policy](configuration.md) before sending any traffic.
+[capture policy](configuration.md) before sending any traffic. Custom credentials
+and body secrets are not detected automatically. Add header and query names to
+`Capture.HeaderDenyList` and `Capture.QueryParameterDenyList`. Configure
+`Capture.JsonPropertyDenyList` for sensitive JSON properties or disable body capture.
 
 - `--timeline none` is the default. `--parallelism` bounds workers and
   `--delay` spaces dispatches in milliseconds.

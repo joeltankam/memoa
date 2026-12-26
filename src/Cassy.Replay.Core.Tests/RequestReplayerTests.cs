@@ -434,6 +434,10 @@ internal class RequestReplayerTests
     [TestCase("cookie")]
     [TestCase("X-Api-Key")]
     [TestCase("Connection")]
+    [TestCase("Keep-Alive")]
+    [TestCase("Proxy-Connection")]
+    [TestCase("TE")]
+    [TestCase("Trailer")]
     [TestCase("Upgrade")]
     public async Task ReplayAsync_ShouldNotForwardBlockedHeader(string blockedHeader)
     {
@@ -454,6 +458,7 @@ internal class RequestReplayerTests
 
         // Assert
         var msg = handler.CapturedRequests.Single();
+        msg.Headers.GetValues("X-Keep").Should().Equal("keep-value");
         msg.Headers.Contains(blockedHeader).Should().BeFalse(
             because: $"{blockedHeader} should be stripped from replayed requests");
     }

@@ -140,7 +140,41 @@ separately to each job. All three settings must be positive.
 
 Set `TargetBaseUrl` to an isolated HTTP(S) origin with no path, query,
 fragment or credentials. Configure `TargetAuthentication` on the server for
-a bearer token, custom header or OAuth client credentials. A custom header
+exactly one credential method when needed (provider, bearer token, custom
+header pair or OAuth client credentials). Conflicting settings now fail during
+route mapping. Keep secrets in protected server configuration. Callers cannot
+override the target or its credentials. Use HTTPS for authenticated targets.
+
+OAuth requires an HTTPS token URL without embedded credentials or fragments.
+Only isolated development may opt into HTTP via `AllowInsecureHttp = true`.
+Supply a client ID and secret. The issuer must return a bearer `access_token`
+and positive integer `expires_in` seconds, either numeric or a decimal string.
+The lifetime must exceed acquisition time plus the nonnegative `ExpiryBuffer`
+(default 60 seconds). Missing expiry no longer implies one hour.
+
+`ConfigureRequest` runs after authentication for message changes such as
+signing. Configure mTLS on the transport. Pass a caller-owned `HttpClient`
+to `RequestReplayer`, or configure the named client after `AddCassyReplay`
+using a certificate from the host's protected store.
+
+```csharp
+builder.Services.AddHttpClient("CassyReplay")
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
+    {
+        AllowAutoRedirect = false,
+        UseCookies = false,
+        ClientCertificates = { clientCertificate }
+    });
+```
+
+The built-in OAuth flow shares this client with the target. For a separate
+issuer transport, configure `Provider` with an `OAuthClientCredentialsProvider`
+using its own client with automatic redirects disabled.
+
+Custom credential headers and secrets in bodies are not detected automatically.
+Append application names to `Capture.HeaderDenyList`, `Capture.QueryParameterDenyList`
+and `Capture.JsonPropertyDenyList` for JSON redaction. Disable body capture for
+other sensitive payloads. Review existing recordings before replay. A custom header
 set through `HeaderName` and `HeaderValue` or `StaticHeaderProvider` replaces
 all recorded values with the same name, regardless of casing. With no target
 configured, only `dryRun: true` is allowed. Live replay is the default when

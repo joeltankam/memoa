@@ -354,6 +354,7 @@ internal class CassyMiddlewareTests
         var (host, client, writer) = await CreateTestHost(options =>
         {
             options.CorrelationIdHeader = "X-Api-Key";
+            options.Capture.HeaderDenyList.Add("X-Tenant-Secret");
             options.Capture.QueryParameterDenyList.Add("custom");
             options.Capture.QueryParameterDenyList.Add("api+key");
         }, context => context.Response.WriteAsync(context.Request.QueryString.Value!));
@@ -365,11 +366,13 @@ internal class CassyMiddlewareTests
                 .Callback<RecordedRequest, CancellationToken>((request, _) => captured = request)
                 .Returns(ValueTask.CompletedTask);
             client.DefaultRequestHeaders.Add("X-Api-Key", "secret");
+            client.DefaultRequestHeaders.Add("x-tenant-secret", "never-record");
             var echoed = await client.GetStringAsync("/orders" + query);
             await host.StopAsync();
             echoed.Should().Be(query);
             captured!.QueryString.Should().Be(expected);
             captured.Headers.Should().NotContainKey("X-Api-Key");
+            captured.Headers!.Keys.Should().NotContain(k => k.Equals("X-Tenant-Secret", StringComparison.OrdinalIgnoreCase));
             captured.CorrelationId.Should().BeNull();
         }
     }
