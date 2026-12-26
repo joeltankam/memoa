@@ -31,6 +31,7 @@ public static class CassyReplayServiceCollectionExtensions
         services.AddSingleton(options);
         services.AddSingleton<ReplayJobTracker>();
         services.AddHttpClient("CassyReplay")
+            .RedactLoggedHeaders(_ => true)
             .ConfigurePrimaryHttpMessageHandler(ReplayHttp.CreateHandler);
 
         return services;

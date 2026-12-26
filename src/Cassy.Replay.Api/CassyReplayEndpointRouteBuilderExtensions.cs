@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace Cassy.Replay.Api;
 
@@ -89,6 +90,7 @@ public static class CassyReplayEndpointRouteBuilderExtensions
             return Results.BadRequest("Use an ordered time range and a non-negative take.");
         }
 
+        Audit(context).LogInformation("Replay recordings list requested, trace {TraceId}", context.TraceIdentifier);
         var results = new List<RecordedRequest>();
         if (take == 0)
         {
@@ -155,6 +157,8 @@ public static class CassyReplayEndpointRouteBuilderExtensions
             return Results.StatusCode(StatusCodes.Status429TooManyRequests);
         }
 
+        Audit(context).LogInformation("Started replay job {JobId}, dry run {DryRun}, trace {TraceId}",
+            jobInfo.JobId, request.DryRun, context.TraceIdentifier);
         return Results.Accepted($"{prefix}/jobs/{jobInfo.JobId}", jobInfo);
     }
 
@@ -168,6 +172,12 @@ public static class CassyReplayEndpointRouteBuilderExtensions
     private static IResult CancelJobDelegate(Guid id, HttpContext context)
     {
         var tracker = context.RequestServices.GetRequiredService<ReplayJobTracker>();
-        return tracker.CancelJob(id) ? Results.Ok() : Results.NotFound();
+        if (!tracker.CancelJob(id)) return Results.NotFound();
+
+        Audit(context).LogInformation("Requested cancellation of replay job {JobId}, trace {TraceId}", id, context.TraceIdentifier);
+        return Results.Ok();
     }
+
+    private static ILogger Audit(HttpContext context) =>
+        context.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("Cassy.Replay.Api.Audit");
 }

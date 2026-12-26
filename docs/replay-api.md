@@ -66,6 +66,12 @@ set `ApiKey`, callers must satisfy both checks. The default header is
 mapping routes. For an independently protected host, set `AllowAnonymousReplay = true`
 to opt out explicitly. Configured policies and keys still apply. Exclude management routes from capture.
 
+Collect information events from `Cassy.Replay.Api.Audit` for listing requests,
+accepted job starts and cancellation requests. Correlate trace IDs with your
+host's authenticated access logs. Key and target authentication failures emit
+warnings. ASP.NET Core handles policy denials. Keep header and body logging
+disabled for these routes, including at the proxy.
+
 ## List recordings and preview a job
 
 These examples use the [replay sample](samples.md#replay-api) and a shell variable

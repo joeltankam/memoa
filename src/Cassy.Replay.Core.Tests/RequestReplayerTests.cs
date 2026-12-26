@@ -630,14 +630,16 @@ internal class RequestReplayerTests
                 ConfigureRequest = message =>
                 {
                     captured = message.Content;
-                    throw new InvalidOperationException("Credentials unavailable");
+                    throw new InvalidOperationException("private-provider-token");
                 }
             }
         });
         var body = new RecordedBody { Text = "payload", ContentType = "text/plain", Length = 7 };
-        var result = await sut.ReplayAsync(ToAsyncEnumerable([CreateRequest("POST", body: body)]), null, CancellationToken.None);
+        var outcomes = new List<ReplayOutcome>();
+        var result = await sut.ReplayAsync(ToAsyncEnumerable([CreateRequest("POST", body: body)]), outcomes.Add, CancellationToken.None);
 
         result.Failed.Should().Be(1);
+        outcomes.Single().Error.Should().Contain("authentication failed").And.NotContain("private-provider-token");
         handler.CapturedRequests.Should().BeEmpty();
         captured.Should().NotBeNull();
         Func<Task> read = () => captured!.ReadAsStringAsync();

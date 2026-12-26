@@ -185,7 +185,16 @@ public sealed class RequestReplayer : IDisposable
             }
 
             message.RequestUri = new Uri(_target!, message.RequestUri!);
-            await ApplyAuthenticationAsync(message, cancellationToken).ConfigureAwait(false);
+            try
+            {
+                await ApplyAuthenticationAsync(message, cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+            {
+                // A custom provider or signing callback may include credentials in exception text.
+                _logger.LogWarning("Replay target authentication failed ({FailureType})", ex.GetType().Name);
+                return new ReplayOutcome(request, false, null, "Replay target authentication failed.");
+            }
             using var response = await _httpClient.SendAsync(
                 message, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
 
