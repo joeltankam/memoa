@@ -2,7 +2,19 @@
 applyTo: '**/*.cs'
 ---
 
-- Follow `.editorconfig` and adjacent code. Nullable and analyzer warnings fail the build.
-- Keep libraries and the CLI compatible with net8.0 and net10.0. Samples and benchmarks target net10.0.
-- Pass cancellation tokens through asynchronous I/O. Use `ConfigureAwait(false)` in library code.
-- Before editing `src/Shared`, find every project linking that file and test affected consumers.
+# C# conventions
+
+## Style and contracts
+
+- Follow `.editorconfig`. Use four spaces, a 160-character line limit, file-scoped namespaces and `System` imports first outside the namespace.
+- Use PascalCase for types, public members and constants, `I` for interfaces, `_camelCase` for private and internal fields, and camelCase for parameters and locals.
+- Place opening braces on new lines. Use braces for multiline control flow. Prefer block-bodied methods and readonly fields where possible.
+- Annotate intentional nulls with `?`. Use `is null`, `is not null` and typed patterns. Validate external input at the boundary. Use `nameof` for parameter names.
+- Document public contracts with XML comments. Explain defaults, units, ownership and cancellation where relevant. Check existing callers before changing signatures or serialized fields.
+
+## Runtime and dependencies
+
+- Libraries and CLI target net8.0 and net10.0. Samples and benchmarks target net10.0. Check APIs on both library targets. Nullable and analyzer warnings fail the build.
+- Pass cancellation tokens through waits, I/O and async enumeration. Use `ConfigureAwait(false)` in libraries. Await work before disposing owned streams and clients.
+- Keep per-request allocations bounded. Avoid buffering an entire body to inspect a prefix. Restore borrowed stream positions and response wrappers even on failure.
+- Keep package versions in `Directory.Packages.props` and references in the consuming project. Check `Directory.Build.props` and `Directory.Build.targets` before adding project overrides.

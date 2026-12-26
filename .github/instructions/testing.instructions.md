@@ -1,8 +1,24 @@
 ---
-applyTo: 'src/*.Tests/**/*.cs'
+applyTo: 'src/*.Tests/**/*.cs,src/*.Tests/*.csproj'
 ---
 
-- Extend the nearest NUnit fixture. Use FluentAssertions and existing test helpers. Use Moq for boundaries such as `IRequestWriter`.
-- Test observable results. For capture changes, assert both the stored recording and what the HTTP client receives.
-- Prefer deterministic completion signals over sleeps. Clean up temporary recordings even on failure.
-- Run the affected project on both targets, e.g. `dotnet test src/Cassy.Core.Tests -c Release`. SQLite and PostgreSQL share `Cassy.Providers.Sql.Tests`.
+# Cassy tests
+
+## Location and structure
+
+- Extend the nearest `src/<project>.Tests` fixture. SQLite and PostgreSQL share `Cassy.Providers.Sql.Tests`.
+- Match sibling project references for NUnit, FluentAssertions and Moq where used. `Directory.Build.targets` supplies the test runner dependencies, analyzers and `InternalsVisibleTo`.
+- Use an internal `<Type>Tests` class with `[TestFixture(TestOf = typeof(...))]` where applicable. Name tests for the outcome, e.g. `WriteAsync_ShouldCreateDirectoryStructure_WhenMissing`.
+- Use `[Test]` for one behavior, `[TestCase]` for equivalent inputs and `[TestCaseSource]` for constructed cases. Separate arrange, act and assert with blank lines.
+
+## Assertions and isolation
+
+- Prefer FluentAssertions for results and exceptions. For capture, assert both the stored recording and what the application or client receives.
+- Use Moq at external boundaries. Prefer local strict mocks, `It.Is<T>` for meaningful arguments and explicit `Verify` counts for required or forbidden calls. Use `NullLogger<T>.Instance` when logs are irrelevant.
+- Return `async Task` and await assertions. Use a real `CancellationTokenSource` for cancellation. Signal completion explicitly and bound waits instead of sleeping.
+- Use `TestServer` for middleware and a local HTTP handler for replay. Give each test unique storage. Dispose resources with `using`, `await using` or `[TearDown]`, including on failure.
+
+## Run and interpret
+
+- Run `dotnet test src/Cassy.Core.Tests -c Release` with the affected project path. Confirm discovery and results for net8.0 and net10.0.
+- Retain the `Azurite`, `PostgreSql` and `Redis` categories for service tests. Follow [integration setup](../../CONTRIBUTING.md) before running them. Report skipped services separately from passing tests.
