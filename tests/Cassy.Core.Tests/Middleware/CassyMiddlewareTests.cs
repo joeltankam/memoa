@@ -70,7 +70,7 @@ internal class CassyMiddlewareTests
             request.Content = new StreamContent(new UploadStream());
             using var response = await client.SendAsync(request);
             (await response.Content.ReadAsStringAsync()).Should().Be("abcdef");
-            var recording = (RecordedRequest)writer.Invocations.Single().Arguments[0];
+            var recording = writer.Invocations.Single().Arguments[0].Should().BeOfType<RecordedRequest>().Subject;
             recording.Body!.Text.Should().Be("abc");
             recording.Body.Length.Should().Be(4);
             recording.Body.Truncated.Should().BeTrue();
@@ -102,7 +102,7 @@ internal class CassyMiddlewareTests
 
         await middleware.InvokeAsync(context);
 
-        var recording = (RecordedRequest)pipeline.Invocations.Single().Arguments[0];
+        var recording = pipeline.Invocations.Single().Arguments[0].Should().BeOfType<RecordedRequest>().Subject;
         recording.Body!.Text.Should().Be("abc");
         recording.Body.Truncated.Should().Be(truncated);
     }
@@ -163,7 +163,7 @@ internal class CassyMiddlewareTests
         {
             client.DefaultRequestHeaders.Add("X-Private", "private");
             await client.GetAsync("/hello");
-            var capture = (RecordedRequest)writer.Invocations.Single().Arguments[0];
+            var capture = writer.Invocations.Single().Arguments[0].Should().BeOfType<RecordedRequest>().Subject;
             capture.Headers.Should().BeNull();
             capture.Response!.Headers.Should().BeEmpty();
         }
@@ -440,7 +440,7 @@ internal class CassyMiddlewareTests
             var response = await client.PostAsync("/echo", content);
             var echoed = await response.Content.ReadAsStringAsync();
             echoed.Should().Be(input);
-            return (RecordedRequest)writer.Invocations.Single().Arguments[0];
+            return writer.Invocations.Single().Arguments[0].Should().BeOfType<RecordedRequest>().Subject;
         }
     }
 
